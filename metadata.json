@@ -1,0 +1,6 @@
+{
+  "name": "Free Earn Money",
+  "description": "Refer & Invite rewards dashboard, plans, wallet transactions, and account management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

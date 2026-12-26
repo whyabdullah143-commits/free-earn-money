@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered user profile (PII restricted to owner or admin)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "memberId": { "type": "string", "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "mobileNumber": { "type": "string", "maxLength": 24 },
+        "role": { "type": "string", "enum": ["user", "admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "blocked"] },
+        "referralCode": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredBy": { "type": "string", "maxLength": 32 },
+        "avatarUrl": { "type": "string", "maxLength": 400 },
+        "activePlanId": { "type": "string", "maxLength": 128 },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "memberId", "email", "role", "status", "referralCode", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted server-referenced admin role grant",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "grantedBy", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "User wallet with segregated accounting buckets",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalBalance": { "type": "number" },
+        "availableBalance": { "type": "number" },
+        "totalDeposit": { "type": "number" },
+        "totalWithdrawal": { "type": "number" },
+        "totalEarnings": { "type": "number" },
+        "todaysEarnings": { "type": "number" },
+        "referralEarnings": { "type": "number" },
+        "bonusBalance": { "type": "number" },
+        "reservedBalance": { "type": "number" },
+        "realBalance": { "type": "number" },
+        "currency": { "type": "string", "enum": ["PKR"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "totalBalance", "availableBalance", "totalDeposit", "totalWithdrawal", "totalEarnings", "todaysEarnings", "referralEarnings", "bonusBalance", "reservedBalance", "realBalance", "currency", "updatedAt"]
+    },
+    "WalletLedger": {
+      "title": "WalletLedger",
+      "description": "Immutable append-only wallet accounting ledger entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryType": { "type": "string", "enum": ["deposit", "earning", "signup_bonus", "plan_purchase", "withdrawal_reserve", "withdrawal_release", "withdrawal_complete", "admin_credit", "admin_debit"] },
+        "bucket": { "type": "string", "enum": ["simulated", "bonus", "real"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "evidenceRef": { "type": "string", "maxLength": 160 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "bucket", "amount", "balanceAfter", "reason", "createdBy", "createdAt"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Dynamic demo plan catalog item",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 320 },
+        "price": { "type": "number" },
+        "dailyEarning": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "totalPayout": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "version": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "disclosedTerms": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "price", "dailyEarning", "durationDays", "totalPayout", "status", "version", "isDemo", "disclosedTerms", "createdAt", "updatedAt"]
+    },
+    "PlanVersion": {
+      "title": "PlanVersion",
+      "description": "Historical snapshot of plan terms",
+      "type": "object",
+      "properties": {
+        "planId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "number" },
+        "name": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "dailyEarning": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "totalPayout": { "type": "number" },
+        "disclosedTerms": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planId", "version", "name", "price", "dailyEarning", "durationDays", "totalPayout", "disclosedTerms", "createdAt"]
+    },
+    "UserPlan": {
+      "title": "UserPlan",
+      "description": "User purchased demo plan record preserving historical terms",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planName": { "type": "string", "maxLength": 80 },
+        "planVersion": { "type": "number" },
+        "price": { "type": "number" },
+        "dailyEarning": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "totalPayout": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "expired"] },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "lastClaimDate": { "type": "string", "maxLength": 40 },
+        "nextClaimDate": { "type": "string", "maxLength": 40 },
+        "claimedDays": { "type": "number" },
+        "totalClaimedAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planId", "planName", "planVersion", "price", "dailyEarning", "durationDays", "totalPayout", "status", "startDate", "endDate", "nextClaimDate", "claimedDays", "totalClaimedAmount", "createdAt", "updatedAt"]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "User deposit request awaiting review",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 60 },
+        "methodId": { "type": "string", "maxLength": 64 },
+        "methodLabel": { "type": "string", "maxLength": 60 },
+        "amount": { "type": "number" },
+        "transactionId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "screenshotName": { "type": "string", "maxLength": 120 },
+        "receivingAccount": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "methodId", "methodLabel", "amount", "transactionId", "receivingAccount", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "User withdrawal request with fee calculation and masked account storage",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 60 },
+        "methodId": { "type": "string", "maxLength": 64 },
+        "methodLabel": { "type": "string", "maxLength": 60 },
+        "accountHolderName": { "type": "string", "maxLength": 80 },
+        "accountNumberMasked": { "type": "string", "maxLength": 32 },
+        "amount": { "type": "number" },
+        "feeAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "methodId", "methodLabel", "accountHolderName", "accountNumberMasked", "amount", "feeAmount", "netAmount", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "Earning": {
+      "title": "Earning",
+      "description": "Claimed simulated daily plan earning record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userPlanId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planName": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "daysCount": { "type": "number" },
+        "claimDate": { "type": "string", "maxLength": 40 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userPlanId", "planName", "amount", "daysCount", "claimDate", "isDemo", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "User-facing immutable transaction record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "earning", "bonus", "plan_purchase", "adjustment"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "direction": { "type": "string", "enum": ["credit", "debit"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed", "rejected"] },
+        "reference": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 240 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "amount", "direction", "status", "reference", "isDemo", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Tracked referral invitation record (no cash rewards)",
+      "type": "object",
+      "properties": {
+        "referrerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referrerCode": { "type": "string", "maxLength": 32 },
+        "invitedUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitedUsername": { "type": "string", "maxLength": 60 },
+        "planStatus": { "type": "string", "maxLength": 40 },
+        "rewardAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["registered", "active", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerUid", "referrerCode", "invitedUid", "invitedUsername", "planStatus", "rewardAmount", "status", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket and resolution status",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["account", "deposit", "withdrawal", "plans", "referral", "security", "other"] },
+        "message": { "type": "string", "maxLength": 1000 },
+        "adminReply": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted user notification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["system", "deposit", "withdrawal", "plan", "referral", "security"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Global platform announcement banner",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["info", "warning", "success"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "severity", "active", "createdAt"]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Independently configurable deposit or withdrawal payment method",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["deposit", "withdrawal"] },
+        "label": { "type": "string", "maxLength": 60 },
+        "accountTitle": { "type": "string", "maxLength": 80 },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "instructions": { "type": "string", "maxLength": 300 },
+        "minAmount": { "type": "number" },
+        "maxAmount": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "label", "accountTitle", "accountNumber", "minAmount", "maxAmount", "enabled", "updatedAt"]
+    },
+    "WebsiteSettings": {
+      "title": "WebsiteSettings",
+      "description": "Global configurable website settings",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 400 },
+        "faviconUrl": { "type": "string", "maxLength": 400 },
+        "minDeposit": { "type": "number" },
+        "minWithdrawal": { "type": "number" },
+        "withdrawalFeePercent": { "type": "number" },
+        "signupBonus": { "type": "number" },
+        "supportEmail": { "type": "string", "maxLength": 120 },
+        "telegramLink": { "type": "string", "maxLength": 240 },
+        "demoMode": { "type": "boolean" },
+        "realMoneyEnabled": { "type": "boolean" },
+        "termsText": { "type": "string", "maxLength": 4000 },
+        "privacyText": { "type": "string", "maxLength": 4000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "minDeposit", "minWithdrawal", "withdrawalFeePercent", "signupBonus", "supportEmail", "demoMode", "realMoneyEnabled", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative action log",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 320 },
+        "evidenceRef": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "reason", "createdAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Metadata snapshot for admin-initiated JSON database backups",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 100 },
+        "recordCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "label", "recordCount", "createdAt"]
+    },
+    "SupportSession": {
+      "title": "SupportSession",
+      "description": "Authorized, time-limited, read-only user support session",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "readOnly": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "targetUserId", "reason", "readOnly", "status", "expiresAt", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles (owner or admin only)" },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "Trusted admin role grants" },
+    "/wallets/{userId}": { "schema": { "$ref": "#/entities/Wallet" }, "description": "Segregated user wallets" },
+    "/walletLedger/{entryId}": { "schema": { "$ref": "#/entities/WalletLedger" }, "description": "Immutable accounting ledger" },
+    "/plans/{planId}": { "schema": { "$ref": "#/entities/Plan" }, "description": "Dynamic plan catalog" },
+    "/planVersions/{versionId}": { "schema": { "$ref": "#/entities/PlanVersion" }, "description": "Archived plan term snapshots" },
+    "/userPlans/{userPlanId}": { "schema": { "$ref": "#/entities/UserPlan" }, "description": "Purchased user plan records" },
+    "/deposits/{depositId}": { "schema": { "$ref": "#/entities/Deposit" }, "description": "Deposit requests" },
+    "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "Withdrawal requests" },
+    "/earnings/{earningId}": { "schema": { "$ref": "#/entities/Earning" }, "description": "Claimed simulated daily earnings" },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Unified transaction history" },
+    "/referrals/{referralId}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Referral tracking records" },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "User support tickets" },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Per-user notifications" },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Global announcement banners" },
+    "/paymentMethods/{methodId}": { "schema": { "$ref": "#/entities/PaymentMethod" }, "description": "Deposit & withdrawal payment methods" },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/WebsiteSettings" }, "description": "Global website settings" },
+    "/adminAuditLogs/{logId}": { "schema": { "$ref": "#/entities/AdminAuditLog" }, "description": "Immutable admin audit logs" },
+    "/backupSnapshots/{snapshotId}": { "schema": { "$ref": "#/entities/BackupSnapshot" }, "description": "Backup metadata snapshots" },
+    "/supportSessions/{sessionId}": { "schema": { "$ref": "#/entities/SupportSession" }, "description": "Time-limited read-only support sessions" }
+  }
+}

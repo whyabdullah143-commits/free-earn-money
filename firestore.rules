@@ -1,0 +1,658 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Shared Hardened Primitives ───────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'whyabdullah143@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ─── Validation Blueprints ────────────────────────────────────────────────
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'username', 'memberId', 'email', 'role', 'status', 'referralCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'memberId', 'email', 'mobileNumber', 'role', 'status', 'referralCode', 'referredBy', 'avatarUrl', 'activePlanId', 'emailVerified', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && isStr(data.username, 3, 40)
+        && isValidId(data.memberId) && data.memberId.size() <= 24
+        && isStr(data.email, 3, 160)
+        && isOptStr(data, 'mobileNumber', 24)
+        && data.role in ['user', 'admin', 'super_admin']
+        && data.status in ['active', 'blocked']
+        && isValidId(data.referralCode) && data.referralCode.size() <= 32
+        && isOptStr(data, 'referredBy', 32)
+        && isOptStr(data, 'avatarUrl', 400)
+        && isOptStr(data, 'activePlanId', 128)
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'grantedBy', 'createdAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.role in ['admin', 'super_admin']
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWallet(data, uid) {
+      return data.keys().hasAll(['userId', 'totalBalance', 'availableBalance', 'totalDeposit', 'totalWithdrawal', 'totalEarnings', 'todaysEarnings', 'referralEarnings', 'bonusBalance', 'reservedBalance', 'realBalance', 'currency', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'totalBalance', 'availableBalance', 'totalDeposit', 'totalWithdrawal', 'totalEarnings', 'todaysEarnings', 'referralEarnings', 'bonusBalance', 'reservedBalance', 'realBalance', 'currency', 'updatedAt'])
+        && data.userId == uid
+        && data.totalBalance is number && data.totalBalance >= 0
+        && data.availableBalance is number && data.availableBalance >= 0
+        && data.totalDeposit is number && data.totalDeposit >= 0
+        && data.totalWithdrawal is number && data.totalWithdrawal >= 0
+        && data.totalEarnings is number && data.totalEarnings >= 0
+        && data.todaysEarnings is number && data.todaysEarnings >= 0
+        && data.referralEarnings is number && data.referralEarnings == 0
+        && data.bonusBalance is number && data.bonusBalance >= 0
+        && data.reservedBalance is number && data.reservedBalance >= 0
+        && data.realBalance is number && data.realBalance >= 0
+        && data.currency == 'PKR'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedger(data) {
+      return data.keys().hasAll(['userId', 'entryType', 'bucket', 'amount', 'balanceAfter', 'reason', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'entryType', 'bucket', 'amount', 'balanceAfter', 'reason', 'evidenceRef', 'createdBy', 'createdAt'])
+        && isValidId(data.userId)
+        && data.entryType in ['deposit', 'earning', 'signup_bonus', 'plan_purchase', 'withdrawal_reserve', 'withdrawal_release', 'withdrawal_complete', 'admin_credit', 'admin_debit']
+        && data.bucket in ['simulated', 'bonus', 'real']
+        && data.amount is number && data.amount > -100000000 && data.amount < 100000000
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && isStr(data.reason, 2, 240)
+        && isOptStr(data, 'evidenceRef', 160)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlan(data) {
+      return data.keys().hasAll(['name', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'status', 'version', 'isDemo', 'disclosedTerms', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'imageUrl', 'status', 'version', 'isDemo', 'disclosedTerms', 'createdAt', 'updatedAt'])
+        && isStr(data.name, 2, 80)
+        && isOptStr(data, 'description', 320)
+        && data.price is number && data.price > 0
+        && data.dailyEarning is number && data.dailyEarning > 0
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650
+        && data.totalPayout is number && data.totalPayout >= 0
+        && isOptStr(data, 'imageUrl', 400)
+        && data.status in ['active', 'archived']
+        && data.version is number && data.version >= 1
+        && data.isDemo is bool
+        && isStr(data.disclosedTerms, 5, 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanVersion(data) {
+      return data.keys().hasAll(['planId', 'version', 'name', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'disclosedTerms', 'createdAt'])
+        && data.keys().hasOnly(['planId', 'version', 'name', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'disclosedTerms', 'createdAt'])
+        && isValidId(data.planId)
+        && data.version is number && data.version >= 1
+        && isStr(data.name, 2, 80)
+        && data.price is number && data.price > 0
+        && data.dailyEarning is number && data.dailyEarning > 0
+        && data.durationDays is number && data.durationDays >= 1
+        && data.totalPayout is number && data.totalPayout >= 0
+        && isStr(data.disclosedTerms, 5, 600)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPlan(data) {
+      return data.keys().hasAll(['userId', 'planId', 'planName', 'planVersion', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'status', 'startDate', 'endDate', 'nextClaimDate', 'claimedDays', 'totalClaimedAmount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'planId', 'planName', 'planVersion', 'price', 'dailyEarning', 'durationDays', 'totalPayout', 'status', 'startDate', 'endDate', 'lastClaimDate', 'nextClaimDate', 'claimedDays', 'totalClaimedAmount', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.planId)
+        && isStr(data.planName, 2, 80)
+        && data.planVersion is number && data.planVersion >= 1
+        && data.price is number && data.price > 0
+        && data.dailyEarning is number && data.dailyEarning > 0
+        && data.durationDays is number && data.durationDays >= 1
+        && data.totalPayout is number && data.totalPayout >= 0
+        && data.status in ['active', 'expired']
+        && isStr(data.startDate, 8, 40)
+        && isStr(data.endDate, 8, 40)
+        && isOptStr(data, 'lastClaimDate', 40)
+        && isStr(data.nextClaimDate, 8, 40)
+        && data.claimedDays is number && data.claimedDays >= 0 && data.claimedDays <= data.durationDays
+        && data.totalClaimedAmount is number && data.totalClaimedAmount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeposit(data) {
+      return data.keys().hasAll(['userId', 'username', 'methodId', 'methodLabel', 'amount', 'transactionId', 'receivingAccount', 'status', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'methodId', 'methodLabel', 'amount', 'transactionId', 'screenshotName', 'receivingAccount', 'status', 'adminNote', 'isDemo', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isStr(data.username, 1, 60)
+        && isStr(data.methodId, 1, 64)
+        && isStr(data.methodLabel, 1, 60)
+        && data.amount is number && data.amount >= 100 && data.amount <= 10000000
+        && isStr(data.transactionId, 4, 64) && data.transactionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isOptStr(data, 'screenshotName', 120)
+        && isStr(data.receivingAccount, 1, 120)
+        && data.status in ['pending', 'approved', 'completed', 'rejected']
+        && isOptStr(data, 'adminNote', 240)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['userId', 'username', 'methodId', 'methodLabel', 'accountHolderName', 'accountNumberMasked', 'amount', 'feeAmount', 'netAmount', 'status', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'methodId', 'methodLabel', 'accountHolderName', 'accountNumberMasked', 'amount', 'feeAmount', 'netAmount', 'status', 'adminNote', 'isDemo', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isStr(data.username, 1, 60)
+        && isStr(data.methodId, 1, 64)
+        && isStr(data.methodLabel, 1, 60)
+        && isStr(data.accountHolderName, 2, 80)
+        && isStr(data.accountNumberMasked, 4, 32)
+        && data.amount is number && data.amount >= 100 && data.amount <= 10000000
+        && data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount < data.amount
+        && data.netAmount is number && data.netAmount > 0 && data.netAmount <= data.amount
+        && data.status in ['pending', 'approved', 'completed', 'rejected']
+        && isOptStr(data, 'adminNote', 240)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEarning(data) {
+      return data.keys().hasAll(['userId', 'userPlanId', 'planName', 'amount', 'daysCount', 'claimDate', 'isDemo', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userPlanId', 'planName', 'amount', 'daysCount', 'claimDate', 'isDemo', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.userPlanId)
+        && isStr(data.planName, 2, 80)
+        && data.amount is number && data.amount > 0
+        && data.daysCount is number && data.daysCount >= 1 && data.daysCount <= 365
+        && isStr(data.claimDate, 8, 40)
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'amount', 'direction', 'status', 'reference', 'isDemo', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'amount', 'direction', 'status', 'reference', 'note', 'isDemo', 'createdAt'])
+        && isValidId(data.userId)
+        && data.type in ['deposit', 'withdrawal', 'earning', 'bonus', 'plan_purchase', 'adjustment']
+        && isStr(data.title, 2, 120)
+        && data.amount is number && data.amount >= 0
+        && data.direction in ['credit', 'debit']
+        && data.status in ['pending', 'approved', 'completed', 'rejected']
+        && isStr(data.reference, 1, 80)
+        && isOptStr(data, 'note', 240)
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referrerUid', 'referrerCode', 'invitedUid', 'invitedUsername', 'planStatus', 'rewardAmount', 'status', 'createdAt'])
+        && data.keys().hasOnly(['referrerUid', 'referrerCode', 'invitedUid', 'invitedUsername', 'planStatus', 'rewardAmount', 'status', 'createdAt'])
+        && isValidId(data.referrerUid)
+        && isValidId(data.invitedUid)
+        && data.referrerUid != data.invitedUid
+        && isStr(data.referrerCode, 2, 32)
+        && isStr(data.invitedUsername, 1, 60)
+        && isStr(data.planStatus, 1, 40)
+        && data.rewardAmount is number && data.rewardAmount == 0
+        && data.status in ['registered', 'active', 'flagged']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['userId', 'username', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'subject', 'category', 'message', 'adminReply', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isStr(data.username, 1, 60)
+        && isStr(data.subject, 3, 120)
+        && data.category in ['account', 'deposit', 'withdrawal', 'plans', 'referral', 'security', 'other']
+        && isStr(data.message, 5, 1000)
+        && isOptStr(data, 'adminReply', 1000)
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'body', 'category', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'body', 'category', 'read', 'createdAt'])
+        && isValidId(data.userId)
+        && isStr(data.title, 2, 120)
+        && isStr(data.body, 2, 400)
+        && data.category in ['system', 'deposit', 'withdrawal', 'plan', 'referral', 'security']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'message', 'severity', 'active', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'severity', 'active', 'createdAt'])
+        && isStr(data.title, 2, 120)
+        && isStr(data.message, 2, 400)
+        && data.severity in ['info', 'warning', 'success']
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentMethod(data) {
+      return data.keys().hasAll(['kind', 'label', 'accountTitle', 'accountNumber', 'minAmount', 'maxAmount', 'enabled', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'label', 'accountTitle', 'accountNumber', 'instructions', 'minAmount', 'maxAmount', 'enabled', 'updatedAt'])
+        && data.kind in ['deposit', 'withdrawal']
+        && isStr(data.label, 2, 60)
+        && isStr(data.accountTitle, 2, 80)
+        && isStr(data.accountNumber, 2, 64)
+        && isOptStr(data, 'instructions', 300)
+        && data.minAmount is number && data.minAmount >= 0
+        && data.maxAmount is number && data.maxAmount >= data.minAmount
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['siteName', 'minDeposit', 'minWithdrawal', 'withdrawalFeePercent', 'signupBonus', 'supportEmail', 'demoMode', 'realMoneyEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['siteName', 'logoUrl', 'faviconUrl', 'minDeposit', 'minWithdrawal', 'withdrawalFeePercent', 'signupBonus', 'supportEmail', 'telegramLink', 'demoMode', 'realMoneyEnabled', 'termsText', 'privacyText', 'updatedAt'])
+        && isStr(data.siteName, 2, 80)
+        && isOptStr(data, 'logoUrl', 400)
+        && isOptStr(data, 'faviconUrl', 400)
+        && data.minDeposit is number && data.minDeposit >= 0
+        && data.minWithdrawal is number && data.minWithdrawal >= 0
+        && data.withdrawalFeePercent is number && data.withdrawalFeePercent >= 0 && data.withdrawalFeePercent <= 50
+        && data.signupBonus is number && data.signupBonus >= 0 && data.signupBonus <= 10000
+        && isStr(data.supportEmail, 3, 120)
+        && isOptStr(data, 'telegramLink', 240)
+        && data.demoMode is bool
+        && data.realMoneyEnabled is bool
+        && isOptStr(data, 'termsText', 4000)
+        && isOptStr(data, 'privacyText', 4000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'reason', 'evidenceRef', 'createdAt'])
+        && isValidId(data.adminUid) && data.adminUid == request.auth.uid
+        && isStr(data.adminEmail, 3, 160)
+        && isStr(data.action, 2, 80)
+        && isStr(data.targetType, 2, 40)
+        && isStr(data.targetId, 1, 128)
+        && isStr(data.reason, 3, 320)
+        && isOptStr(data, 'evidenceRef', 160)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBackup(data) {
+      return data.keys().hasAll(['createdBy', 'label', 'recordCount', 'createdAt'])
+        && data.keys().hasOnly(['createdBy', 'label', 'recordCount', 'createdAt'])
+        && data.createdBy == request.auth.uid
+        && isStr(data.label, 2, 100)
+        && data.recordCount is number && data.recordCount >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportSession(data) {
+      return data.keys().hasAll(['adminUid', 'targetUserId', 'reason', 'readOnly', 'status', 'expiresAt', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'targetUserId', 'reason', 'readOnly', 'status', 'expiresAt', 'createdAt'])
+        && isValidId(data.adminUid)
+        && isValidId(data.targetUserId)
+        && isStr(data.reason, 3, 240)
+        && data.readOnly == true
+        && data.status in ['active', 'ended']
+        && isStr(data.expiresAt, 8, 40)
+        && data.createdAt is timestamp;
+    }
+
+    // ─── Startup Health Probe ─────────────────────────────────────────────────
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ─── Users (PII isolated to owner or admin) ───────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().role == 'user'
+        && incoming().status == 'active'
+        && (request.auth.token.email == null || incoming().email == request.auth.token.email)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activePlanId', 'updatedAt', 'username', 'mobileNumber', 'avatarUrl'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'mobileNumber', 'avatarUrl', 'activePlanId', 'emailVerified', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // ─── Trusted Admin Role Grants (Locked — Single Central Admin Only) ──────
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ─── Wallets ──────────────────────────────────────────────────────────────
+    match /wallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
+        && isValidWallet(incoming(), userId)
+        && incoming().totalDeposit == 0
+        && incoming().totalWithdrawal == 0
+        && incoming().totalEarnings == 0
+        && incoming().todaysEarnings == 0
+        && incoming().referralEarnings == 0
+        && incoming().reservedBalance == 0
+        && incoming().realBalance == 0
+        && incoming().bonusBalance >= 0 && incoming().bonusBalance <= 50
+        && incoming().availableBalance == incoming().bonusBalance
+        && incoming().totalBalance == incoming().bonusBalance
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) && isValidWallet(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().realBalance == existing().realBalance
+        && incoming().referralEarnings == existing().referralEarnings
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalBalance', 'availableBalance', 'totalEarnings', 'todaysEarnings',
+            'bonusBalance', 'reservedBalance', 'updatedAt'
+          ]) && incoming().totalDeposit == existing().totalDeposit
+             && incoming().totalWithdrawal == existing().totalWithdrawal
+             && incoming().bonusBalance <= existing().bonusBalance
+             && incoming().totalEarnings >= existing().totalEarnings
+             && incoming().reservedBalance >= existing().reservedBalance
+             && incoming().availableBalance <= existing().availableBalance + 600
+             && incoming().totalBalance <= existing().totalBalance + 600)
+        );
+      allow delete: if false;
+    }
+
+    // ─── Wallet Ledger (Append-Only Immutable) ────────────────────────────────
+    match /walletLedger/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(entryId) && isValidLedger(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().createdBy == request.auth.uid
+            && incoming().entryType in ['signup_bonus', 'plan_purchase', 'earning', 'withdrawal_reserve'])
+        );
+      allow update, delete: if false;
+    }
+
+    // ─── Plans Catalog ────────────────────────────────────────────────────────
+    match /plans/{planId} {
+      allow get: if isValidId(planId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(planId) && isValidPlan(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(planId) && isValidPlan(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ─── Plan Versions (Immutable Historical Snapshots) ───────────────────────
+    match /planVersions/{versionId} {
+      allow get: if isValidId(versionId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(versionId) && isValidPlanVersion(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ─── User Plans ───────────────────────────────────────────────────────────
+    match /userPlans/{userPlanId} {
+      allow get: if isValidId(userPlanId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(userPlanId) && isValidUserPlan(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().claimedDays == 0
+        && incoming().totalClaimedAmount == 0
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userPlanId) && isValidUserPlan(incoming())
+        && incoming().userId == existing().userId
+        && incoming().planId == existing().planId
+        && incoming().price == existing().price
+        && incoming().dailyEarning == existing().dailyEarning
+        && incoming().durationDays == existing().durationDays
+        && incoming().totalPayout == existing().totalPayout
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().status == 'active'
+            && incoming().claimedDays > existing().claimedDays
+            && incoming().totalClaimedAmount >= existing().totalClaimedAmount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastClaimDate', 'nextClaimDate', 'claimedDays', 'totalClaimedAmount', 'status', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // ─── Deposits ─────────────────────────────────────────────────────────────
+    match /deposits/{depositId} {
+      allow get: if isValidId(depositId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(depositId) && isValidDeposit(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().isDemo == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(depositId) && isValidDeposit(incoming())
+        && incoming().userId == existing().userId
+        && incoming().amount == existing().amount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── Withdrawals ──────────────────────────────────────────────────────────
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(withdrawalId) && isValidWithdrawal(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().isDemo == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(withdrawalId) && isValidWithdrawal(incoming())
+        && incoming().userId == existing().userId
+        && incoming().amount == existing().amount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── Earnings (Immutable Claim Records) ───────────────────────────────────
+    match /earnings/{earningId} {
+      allow get: if isValidId(earningId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(earningId) && isValidEarning(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().isDemo == true
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ─── Transactions ─────────────────────────────────────────────────────────
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(txId) && isValidTransaction(incoming())
+        && (isAdmin() || (incoming().userId == request.auth.uid && incoming().isDemo == true))
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(txId) && isValidTransaction(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note']);
+      allow delete: if false;
+    }
+
+    // ─── Referrals (No Cash Rewards, No Self-Referrals) ────────────────────────
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && (isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().invitedUid == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.referrerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(referralId) && isValidReferral(incoming())
+        && incoming().invitedUid == request.auth.uid
+        && incoming().rewardAmount == 0
+        && incoming().status == 'registered'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().referrerUid));
+      allow update: if isAdmin() && isValidId(referralId) && isValidReferral(incoming())
+        && incoming().referrerUid == existing().referrerUid
+        && incoming().invitedUid == existing().invitedUid
+        && incoming().rewardAmount == 0
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'planStatus']);
+      allow delete: if false;
+    }
+
+    // ─── Support Tickets ──────────────────────────────────────────────────────
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidTicket(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(ticketId) && isValidTicket(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['adminReply', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── Notifications ────────────────────────────────────────────────────────
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(notifId) && isValidNotification(incoming())
+        && (isAdmin() || incoming().userId == request.auth.uid)
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(notifId) && isValidNotification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read'])));
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    // ─── Announcements ────────────────────────────────────────────────────────
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // ─── Payment Methods (Independent Deposit & Withdrawal Config) ────────────
+    match /paymentMethods/{methodId} {
+      allow get: if isValidId(methodId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(methodId) && isValidPaymentMethod(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(methodId);
+    }
+
+    // ─── Website Settings (global public read for branding/terms) ─────────────
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'global' || isSignedIn());
+      allow list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ─── Immutable Admin Audit Logs ───────────────────────────────────────────
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ─── Backup Snapshots ─────────────────────────────────────────────────────
+    match /backupSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(snapshotId) && isValidBackup(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ─── Authorized Read-Only Support Sessions ────────────────────────────────
+    match /supportSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().targetUserId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.targetUserId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(sessionId) && isValidSupportSession(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(sessionId) && isValidSupportSession(incoming())
+        && incoming().adminUid == existing().adminUid
+        && incoming().targetUserId == existing().targetUserId
+        && incoming().reason == existing().reason
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().readOnly == true
+        && (isAdmin() || (isSignedIn() && existing().targetUserId == request.auth.uid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+  }
+}
