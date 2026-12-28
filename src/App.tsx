@@ -5,6 +5,8 @@ import { AppProvider, useApp } from '@/src/context/AppContext';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { OfflineIndicator } from '@/src/components/PWAInstall';
 import { AppShell } from '@/src/components/AppShell';
+import { GlobalTouchEffects } from '@/src/components/GlobalTouchEffects';
+import { LiquidBackground } from '@/src/components/LiquidBackground';
 import { Skeleton } from '@/src/components/ui/primitives';
 
 // Route-level code splitting so 1,000+ concurrent users only download what they need
@@ -186,10 +188,10 @@ const AppContent: React.FC = () => {
         <AnimatePresence mode="wait">
           <motion.div
             key={route}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.992 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             {renderUserView()}
           </motion.div>
@@ -204,7 +206,11 @@ export default function App() {
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
         <AppProvider>
-          <AppContent />
+          <LiquidBackground />
+          <div className="relative z-10 min-h-screen">
+            <AppContent />
+          </div>
+          <GlobalTouchEffects />
           <OfflineIndicator />
           <Toaster position="top-right" richColors closeButton />
         </AppProvider>

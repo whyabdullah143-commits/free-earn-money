@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 
 const buttonVariants = cva(
@@ -8,17 +10,17 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-light-primary dark:bg-royal-blue text-white hover:bg-royal-blue dark:hover:bg-sky-blue dark:hover:text-admin-navy shadow-sm shadow-royal-blue/20',
+          'lg-btn-shine lg-magnetic classic-3d-btn bg-gradient-to-br from-light-primary to-royal-blue dark:from-royal-blue dark:to-blue-500 text-white hover:brightness-110',
         secondary:
-          'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/70 dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
+          'lg-btn-shine classic-3d-btn-secondary bg-light-surface-container/88 dark:bg-dark-surface-container/88 backdrop-blur-md text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/75 dark:border-dark-outline-variant/85 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
         outline:
-          'border border-light-outline-variant dark:border-dark-outline-variant bg-transparent text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container',
+          'lg-btn-shine classic-3d-btn-secondary border border-light-outline-variant dark:border-dark-outline-variant bg-white/30 dark:bg-white/5 backdrop-blur-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80',
         ghost:
-          'bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface',
+          'bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:text-light-on-surface dark:hover:text-dark-on-surface',
         danger:
-          'bg-light-error dark:bg-red-600 text-white hover:opacity-90',
+          'lg-btn-shine classic-3d-btn bg-gradient-to-br from-light-error to-red-600 text-white hover:brightness-110',
         white:
-          'bg-white text-light-primary hover:bg-light-surface-container-low shadow-lg',
+          'lg-btn-shine lg-magnetic classic-3d-btn-secondary bg-white/95 text-light-primary hover:bg-white',
       },
       size: {
         sm: 'h-9 px-3 text-xs',
@@ -38,15 +40,15 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {}
 
-export function Button({ className, variant, size, ...props }: ButtonProps) {
-  return <button className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+export function Button({ className, variant, size, type = 'button', ...props }: ButtonProps) {
+  return <button type={type} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'rounded-xl bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm',
+        'lg-glass-card classic-3d-surface rounded-2xl bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/78 backdrop-blur-xl border border-light-outline-variant/65 dark:border-dark-outline-variant/70',
         className,
       )}
       {...props}
@@ -58,7 +60,7 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
   return (
     <input
       className={cn(
-        'w-full rounded-md bg-light-surface-container/70 dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
         className,
       )}
       {...props}
@@ -70,7 +72,7 @@ export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<H
   return (
     <textarea
       className={cn(
-        'w-full rounded-md bg-light-surface-container/70 dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
         className,
       )}
       {...props}
@@ -82,7 +84,7 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
   return (
     <select
       className={cn(
-        'w-full rounded-md bg-light-surface-container/70 dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
         className,
       )}
       {...props}
@@ -117,14 +119,18 @@ export function StatusText({
   } else if (s === 'open' || s === 'registered' || s === 'info') {
     tone = 'text-light-on-secondary-container bg-light-secondary-container dark:text-blue-200 dark:bg-blue-950/70';
   }
+  const isLivePending = s === 'pending' || s === 'in_progress';
   return (
     <span
       className={cn(
-        'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-label capitalize whitespace-nowrap',
+        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-label capitalize whitespace-nowrap border border-current/10 backdrop-blur-sm',
         tone,
         className,
       )}
     >
+      {isLivePending && (
+        <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
+      )}
       {status.replace(/_/g, ' ')}
     </span>
   );
@@ -134,7 +140,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'animate-pulse rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high',
+        'lg-shimmer rounded-lg',
         className,
       )}
     />
@@ -154,30 +160,60 @@ export function Dialog({
   description?: string;
   children: React.ReactNode;
 }) {
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/60 backdrop-blur-sm p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4">
-          <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-            {title}
-          </h3>
-          {description && (
-            <p className="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {description}
-            </p>
-          )}
-        </div>
-        {children}
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/55 backdrop-blur-md p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            className="lg-glass-card w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 backdrop-blur-2xl border border-white/40 dark:border-sky-blue/25 p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                  {title}
+                </h3>
+                {description && (
+                  <p className="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {description}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close dialog"
+                className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

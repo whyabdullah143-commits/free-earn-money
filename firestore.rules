@@ -189,6 +189,7 @@ service cloud.firestore {
         && data.amount is number && data.amount >= 100 && data.amount <= 10000000
         && data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount < data.amount
         && data.netAmount is number && data.netAmount > 0 && data.netAmount <= data.amount
+        && math.abs(data.netAmount - (data.amount - data.feeAmount)) <= 0.02
         && data.status in ['pending', 'approved', 'completed', 'rejected']
         && isOptStr(data, 'adminNote', 240)
         && data.isDemo is bool
@@ -363,6 +364,7 @@ service cloud.firestore {
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activePlanId', 'updatedAt', 'username', 'mobileNumber', 'avatarUrl'])) ||
           (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status
+            && (!('emailVerified' in incoming()) || incoming().emailVerified == existing().get('emailVerified', false) || request.auth.token.email_verified == true)
             && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'mobileNumber', 'avatarUrl', 'activePlanId', 'emailVerified', 'updatedAt']))
         );
       allow delete: if false;
@@ -650,7 +652,7 @@ service cloud.firestore {
         && incoming().expiresAt == existing().expiresAt
         && incoming().createdAt == existing().createdAt
         && incoming().readOnly == true
-        && (isAdmin() || (isSignedIn() && existing().targetUserId == request.auth.uid))
+        && (isAdmin() || (isSignedIn() && existing().targetUserId == request.auth.uid && incoming().status == 'ended'))
         && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
       allow delete: if false;
     }

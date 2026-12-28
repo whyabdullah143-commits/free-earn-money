@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import {
@@ -14,7 +14,7 @@ import {
 import { useApp } from '@/src/context/AppContext';
 import { BOOTSTRAPPED_ADMIN_EMAIL, auth, db } from '@/src/lib/firebase';
 import { APP_LOGO_SRC } from '@/src/data/defaults';
-import { safeUrl } from '@/src/lib/utils';
+import { checkCooldown, copyTextSafe, safeUrl } from '@/src/lib/utils';
 import { Button, Card, Input, Label } from '@/src/components/ui/primitives';
 
 interface AdminLoginViewProps {
@@ -51,6 +51,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onUnlock }) => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const waitSec = checkCooldown('admin_login', 2000);
+    if (waitSec > 0) {
+      setError(`Please wait ${waitSec}s before trying again.`);
+      return;
+    }
     setError('');
     setPendingAdminUid(null);
     setBusy(true);
@@ -77,7 +82,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onUnlock }) => {
           setPendingAdminUid(refreshed.uid);
           return;
         }
-        setError('Access denied: Only the authorized Firebase Administrator account can sign in here.');
+        await signOut(auth);
+        setError('Access denied: Only the authorized Administrator account can sign in here.');
         return;
       }
 
@@ -87,11 +93,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onUnlock }) => {
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-        setError('Invalid admin email or password. Please check your Firebase credentials.');
+        setError('Invalid admin email or password. Please check your credentials.');
       } else if (code === 'auth/too-many-requests') {
         setError('Too many attempts. Please wait a moment and try again.');
+      } else if (code === 'auth/invalid-email') {
+        setError('Please enter a valid admin email address.');
       } else {
-        setError(err instanceof Error ? err.message : 'Admin authentication failed.');
+        setError('Admin authentication failed. Please try again.');
       }
     } finally {
       setBusy(false);
@@ -118,9 +126,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onUnlock }) => {
             <span className="font-mono text-xs text-sky-blue break-all flex-1">{pendingAdminUid}</span>
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard.writeText(pendingAdminUid);
-                toast.success('Admin UID copied.');
+              onClick={async () => {
+                const ok = await copyTextSafe(pendingAdminUid);
+                if (ok) toast.success('Admin UID copied.');
+                else toast.error('Could not copy automatically. Please select and copy manually.');
               }}
               className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-white shrink-0 cursor-pointer"
               aria-label="Copy UID"

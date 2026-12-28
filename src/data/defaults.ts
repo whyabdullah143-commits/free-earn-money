@@ -1,24 +1,24 @@
 import type { PaymentMethodRecord, PlanRecord, WebsiteSettings } from '@/src/types';
 
-export const APP_LOGO_SRC = '/logo.png';
+export const APP_LOGO_SRC = '/assets/aistudio/Money_Mizaaj_circular_fintech_badge_271d39a1.png';
 export const REFERRAL_GIFT_SRC = '/src/assets/images/referral_gift_3d_1798224860215.jpg';
 export const WALLET_HERO_SRC = '/src/assets/images/wallet_3d_hero_1798224960874.jpg';
 export const PLAN_STARTER_SRC = '/src/assets/images/plan_starter_3d_1798224958560.jpg';
 
 export const DEFAULT_SETTINGS: WebsiteSettings = {
-  siteName: 'Free Earn Money',
+  siteName: 'Money Mizaaj',
   logoUrl: APP_LOGO_SRC,
   faviconUrl: '/favicon.png',
   minDeposit: 100,
   minWithdrawal: 100,
   withdrawalFeePercent: 5,
   signupBonus: 50,
-  supportEmail: 'support@freeearnmoney.app',
-  telegramLink: 'https://t.me/freeearnmoney_support',
+  supportEmail: 'support@moneymizaaj.app',
+  telegramLink: 'https://t.me/moneymizaaj_support',
   demoMode: false,
   realMoneyEnabled: true,
   termsText:
-    'Welcome to Free Earn Money. Every new account receives a Rs. 50.00 promotional signup bonus tracked separately inside your wallet ledger. All deposit and withdrawal requests are manually reviewed and verified by the administration team before balance updates are finalized. Users may hold one active plan at a time and may not repurchase the same plan. Please verify all payment references carefully before submitting a request.',
+    'Welcome to Money Mizaaj. Every new account receives a Rs. 50.00 promotional signup bonus tracked separately inside your wallet ledger. All deposit and withdrawal requests are manually reviewed and verified by the administration team before balance updates are finalized. Users may hold one active plan at a time and may not repurchase the same plan. Please verify all payment references carefully before submitting a request.',
   privacyText:
     'We collect only the profile details required to operate your account (username, email address, optional mobile number, and member identifiers). Personally identifiable information is isolated and readable only by you or verified administrators performing audited support. Withdrawal account numbers are masked immediately and never permanently stored in plain text. You may request account review or export of your records via Help Center support tickets.',
 };
@@ -46,7 +46,7 @@ export const DEFAULT_PAYMENT_METHODS: PaymentMethodRecord[] = [
     id: 'dep-jazzcash',
     kind: 'deposit',
     label: 'JazzCash',
-    accountTitle: 'Free Earn Money Account',
+    accountTitle: 'Money Mizaaj Account',
     accountNumber: '0300-0000101',
     instructions: 'Send the exact amount and enter your unique Transaction ID for admin verification.',
     minAmount: 100,
@@ -57,7 +57,7 @@ export const DEFAULT_PAYMENT_METHODS: PaymentMethodRecord[] = [
     id: 'dep-easypaisa',
     kind: 'deposit',
     label: 'Easypaisa',
-    accountTitle: 'Free Earn Money Account',
+    accountTitle: 'Money Mizaaj Account',
     accountNumber: '0345-0000202',
     instructions: 'Send the exact amount and enter your unique Transaction ID for admin verification.',
     minAmount: 100,

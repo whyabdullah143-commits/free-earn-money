@@ -71,19 +71,72 @@ export function safeId(prefix: string): string {
 
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'FE';
+  if (parts.length === 0) return 'MM';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/g;
+
+export function sanitizeText(value: string, maxLen: number): string {
+  return value.replace(CONTROL_CHARS_RE, '').trim().slice(0, maxLen);
+}
+
+export function sanitizeFilename(name: string, fallback = 'export'): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  return cleaned || fallback;
+}
+
+const cooldownMap = new Map<string, number>();
+
+export function checkCooldown(key: string, cooldownMs: number): number {
+  const now = Date.now();
+  const last = cooldownMap.get(key) || 0;
+  const remaining = Math.ceil((last + cooldownMs - now) / 1000);
+  if (remaining > 0) return remaining;
+  cooldownMap.set(key, now);
+  return 0;
+}
+
 export function safeUrl(url?: string): string {
   if (!url) return '';
-  if (url.startsWith('/') && !url.startsWith('//')) return url;
+  const trimmed = url.trim().replace(CONTROL_CHARS_RE, '');
+  if (!trimmed || trimmed.includes('\\')) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(trimmed);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
   } catch {
     return '';
   }
   return '';
 }
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand below for restricted iframe contexts
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+

@@ -1,12 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
-  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updatePassword,
   updateProfile,
@@ -43,7 +41,14 @@ import {
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
 } from '@/src/data/defaults';
-import { maskAccountNumber, safeId, safeUrl } from '@/src/lib/utils';
+import {
+  checkCooldown,
+  maskAccountNumber,
+  safeId,
+  safeUrl,
+  sanitizeFilename,
+  sanitizeText,
+} from '@/src/lib/utils';
 import type {
   AdminAuditLogRecord,
   AdminRoute,
@@ -115,7 +120,6 @@ export interface AppContextValue {
   adminLoading: boolean;
 
   // Auth actions
-  loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (input: {
     username: string;
@@ -293,15 +297,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as WebsiteSettings;
+          const legacyName = !data.siteName || /free\s*earn\s*money/i.test(data.siteName);
+          const upgradedSiteName = legacyName ? 'Money Mizaaj' : data.siteName;
           const upgradedLogo =
-            !data.logoUrl || data.logoUrl.includes('free_earn_logo_') ? APP_LOGO_SRC : data.logoUrl;
+            !data.logoUrl ||
+            data.logoUrl.includes('free_earn_logo_') ||
+            data.logoUrl === '/logo.png'
+              ? APP_LOGO_SRC
+              : data.logoUrl;
           const upgradedFavicon =
             !data.faviconUrl || data.faviconUrl === '/icon.svg' ? '/favicon.png' : data.faviconUrl;
+          const upgradedSupportEmail =
+            !data.supportEmail || data.supportEmail === 'support@freeearnmoney.app'
+              ? 'support@moneymizaaj.app'
+              : data.supportEmail;
+          const upgradedTelegram =
+            !data.telegramLink || data.telegramLink.includes('freeearnmoney')
+              ? 'https://t.me/moneymizaaj_support'
+              : data.telegramLink;
+          const upgradedTerms = data.termsText
+            ? data.termsText.replace(/Free Earn Money/gi, 'Money Mizaaj')
+            : data.termsText;
           setSettings((prev) => ({
             ...prev,
             ...data,
+            siteName: upgradedSiteName,
             logoUrl: upgradedLogo,
             faviconUrl: upgradedFavicon,
+            supportEmail: upgradedSupportEmail,
+            telegramLink: upgradedTelegram,
+            termsText: upgradedTerms,
           }));
         }
       },
@@ -432,7 +457,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const welcomeNotifId = safeId('ntf');
               tx.set(doc(db, 'notifications', welcomeNotifId), {
                 userId: user.uid,
-                title: 'Welcome to Free Earn Money',
+                title: 'Welcome to Money Mizaaj',
                 body: 'Your account received Rs. 50.00 as a promotional signup bonus. Explore plans and track every entry in your wallet ledger.',
                 category: 'system',
                 read: false,
@@ -721,35 +746,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (code === 'auth/too-many-requests') {
       return 'Too many attempts. Please wait a moment and try again.';
     }
-    if (code === 'auth/popup-closed-by-user') {
-      return 'Sign-in window was closed before completing authentication.';
-    }
     if (code === 'auth/operation-not-allowed') {
-      return 'Email/Password sign-in requires enabling Email/Password in Firebase Console → Authentication → Sign-in method. You can use Google Sign-In immediately.';
+      return 'Email/Password sign-in requires enabling Email/Password in Firebase Console → Authentication → Sign-in method.';
     }
     return err instanceof Error ? err.message : fallback;
   };
 
-  const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-      setRoute('dashboard');
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      toast.success('Signed in with Google.');
-    } catch (err) {
-      const msg = formatAuthError(err, 'Google sign-in failed.');
+  const loginWithEmail = async (email: string, password: string) => {
+    const waitSec = checkCooldown('auth_login', 1500);
+    if (waitSec > 0) {
+      const msg = `Please wait ${waitSec}s before trying to sign in again.`;
       toast.error(msg);
       throw new Error(msg);
     }
-  };
-
-  const loginWithEmail = async (email: string, password: string) => {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
       setRoute('dashboard');
       window.scrollTo({ top: 0, behavior: 'auto' });
-      toast.success('Welcome back to Free Earn Money.');
+      toast.success('Welcome back to Money Mizaaj.');
     } catch (err) {
       const msg = formatAuthError(err, 'Sign-in failed.');
       toast.error(msg);
@@ -783,14 +797,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     password: string;
     referralCode?: string;
   }) => {
+    const waitSec = checkCooldown('auth_register', 3000);
+    if (waitSec > 0) {
+      const msg = `Please wait ${waitSec}s before submitting again.`;
+      toast.error(msg);
+      throw new Error(msg);
+    }
+    const cleanName = sanitizeText(input.username, 40);
+    const cleanMobile = sanitizeText(input.mobileNumber, 24);
     isRegisteringRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
-      await updateProfile(cred.user, { displayName: input.username.trim() });
+      await updateProfile(cred.user, { displayName: cleanName });
       await ensureUserProvisioned(cred.user, {
-        username: input.username,
-        mobileNumber: input.mobileNumber,
-        referralCode: input.referralCode,
+        username: cleanName,
+        mobileNumber: cleanMobile,
+        referralCode: input.referralCode ? sanitizeText(input.referralCode, 32) : undefined,
       });
       setRoute('dashboard');
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -808,6 +830,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const clean = email.trim();
     if (!clean || !clean.includes('@')) {
       toast.error('Please enter a valid registered email address.');
+      return;
+    }
+    const waitSec = checkCooldown('auth_recovery', 30000);
+    if (waitSec > 0) {
+      toast.error(`Please wait ${waitSec}s before requesting another reset email.`);
       return;
     }
     try {
@@ -833,6 +860,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resendVerificationEmail = async () => {
     if (!auth.currentUser) return;
+    const waitSec = checkCooldown('auth_verify_resend', 30000);
+    if (waitSec > 0) {
+      toast.error(`Please wait ${waitSec}s before resending the verification email.`);
+      return;
+    }
     try {
       await sendVerificationSafe(auth.currentUser);
       toast.success('Verification email sent. Check your inbox and spam folder.');
@@ -901,6 +933,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!firebaseUser || !profile) return false;
     if (profile.status === 'blocked') {
       toast.error('Your account is currently blocked.');
+      return false;
+    }
+    const waitSec = checkCooldown('submit_deposit', 5000);
+    if (waitSec > 0) {
+      toast.error(`Please wait ${waitSec}s before submitting another deposit request.`);
       return false;
     }
     const cleanTx = transactionId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -984,6 +1021,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!firebaseUser || !profile || !wallet) return false;
     if (profile.status === 'blocked') {
       toast.error('Your account is currently blocked.');
+      return false;
+    }
+    const waitSec = checkCooldown('submit_withdrawal', 5000);
+    if (waitSec > 0) {
+      toast.error(`Please wait ${waitSec}s before submitting another withdrawal request.`);
       return false;
     }
     const minWd = Math.max(100, settings.minWithdrawal);
@@ -1297,14 +1339,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createSupportTicket: AppContextValue['createSupportTicket'] = async (input) => {
     if (!firebaseUser || !profile) return false;
+    const waitSec = checkCooldown('submit_ticket', 10000);
+    if (waitSec > 0) {
+      toast.error(`Please wait ${waitSec}s before opening another support ticket.`);
+      return false;
+    }
+    const cleanSubject = sanitizeText(input.subject, 120);
+    const cleanMessage = sanitizeText(input.message, 1000);
+    if (cleanSubject.length < 3) {
+      toast.error('Subject must be at least 3 characters.');
+      return false;
+    }
+    if (cleanMessage.length < 5) {
+      toast.error('Message must be at least 5 characters.');
+      return false;
+    }
     const id = safeId('tkt');
     try {
       await setDoc(doc(db, 'supportTickets', id), {
         userId: firebaseUser.uid,
         username: profile.username,
-        subject: input.subject.trim().slice(0, 120),
+        subject: cleanSubject,
         category: input.category,
-        message: input.message.trim().slice(0, 1000),
+        message: cleanMessage,
         adminReply: '',
         status: 'open',
         createdAt: serverTimestamp(),
@@ -1341,6 +1398,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateUserProfile: AppContextValue['updateUserProfile'] = async (input) => {
     if (!firebaseUser) return false;
+    const cleanName = sanitizeText(input.username, 40);
+    if (cleanName.length < 3) {
+      toast.error('Username must be at least 3 characters.');
+      return false;
+    }
     const rawAvatar = input.avatarUrl.trim();
     const validAvatar = rawAvatar ? safeUrl(rawAvatar) : '';
     if (rawAvatar && !validAvatar) {
@@ -1349,8 +1411,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     try {
       await updateDoc(doc(db, 'users', firebaseUser.uid), {
-        username: input.username.trim().slice(0, 40),
-        mobileNumber: input.mobileNumber.trim().slice(0, 24),
+        username: cleanName,
+        mobileNumber: sanitizeText(input.mobileNumber, 24),
         avatarUrl: validAvatar.slice(0, 400),
         updatedAt: serverTimestamp(),
       });
@@ -1364,16 +1426,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const changeUserPassword = async (newPassword: string) => {
     if (!auth.currentUser) return false;
+    if (newPassword.length < 6) {
+      toast.error('Password must be at least 6 characters.');
+      return false;
+    }
     try {
       await updatePassword(auth.currentUser, newPassword);
       toast.success('Password updated successfully.');
       return true;
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'For security, please sign out and sign back in before updating your password.',
-      );
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        toast.error('For security, please sign out and sign back in before updating your password.');
+      } else {
+        toast.error(formatAuthError(err, 'Could not update password. Please try again.'));
+      }
       return false;
     }
   };
@@ -1644,8 +1711,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('Adjustment amount must be greater than zero.');
       return;
     }
-    if (!reason.trim() || !evidenceRef.trim()) {
-      toast.error('Audited balance adjustments require both a reason and an evidence reference.');
+    if (!reason.trim() || reason.trim().length < 3 || !evidenceRef.trim()) {
+      toast.error('Enter a reason (at least 3 characters) and an evidence reference.');
       return;
     }
     const walletRef = doc(db, 'wallets', user.uid);
@@ -1711,6 +1778,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createSupportSession: AppContextValue['createSupportSession'] = async (targetUser, reason) => {
     if (!isAdmin || !firebaseUser) return;
+    if (reason.trim().length < 3) {
+      toast.error('Please enter a support reason (at least 3 characters).');
+      return;
+    }
     const id = safeId('sup');
     const expires = new Date(Date.now() + 30 * 60000).toISOString();
     try {
@@ -1749,6 +1820,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const savePlan: AppContextValue['savePlan'] = async (planData, existingId) => {
     if (!isAdmin) return;
+    if (planData.name.trim().length < 2) {
+      toast.error('Plan name must be at least 2 characters.');
+      return;
+    }
+    if (planData.disclosedTerms.trim().length < 5) {
+      toast.error('Plan terms must be at least 5 characters.');
+      return;
+    }
+    if (!(planData.price > 0) || !(planData.dailyEarning > 0) || !(planData.durationDays >= 1)) {
+      toast.error('Plan price, daily earning, and duration must be positive numbers.');
+      return;
+    }
     const id = existingId || safeId('plan');
     const safeImageUrl = planData.imageUrl ? safeUrl(planData.imageUrl) : '';
     if (planData.imageUrl && !safeImageUrl) {
@@ -1805,10 +1888,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const saveAnnouncement: AppContextValue['saveAnnouncement'] = async (input) => {
     if (!isAdmin) return;
+    const title = input.title.trim().slice(0, 120);
+    const message = input.message.trim().slice(0, 400);
+    if (title.length < 2 || message.length < 2) {
+      toast.error('Announcement title and message must be at least 2 characters.');
+      return;
+    }
     const id = safeId('ann');
     try {
-      await setDoc(doc(db, 'announcements', id), { ...input, createdAt: serverTimestamp() });
-      await writeAuditLog('ANNOUNCEMENT_CREATE', 'announcement', id, input.title);
+      await setDoc(doc(db, 'announcements', id), { ...input, title, message, createdAt: serverTimestamp() });
+      await writeAuditLog('ANNOUNCEMENT_CREATE', 'announcement', id, title.padEnd(3, '.'));
       toast.success('Announcement published.');
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'announcements');
@@ -1847,13 +1936,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const savePaymentMethod: AppContextValue['savePaymentMethod'] = async (method, existingId) => {
     if (!isAdmin) return;
+    if (
+      method.label.trim().length < 2 ||
+      method.accountTitle.trim().length < 2 ||
+      method.accountNumber.trim().length < 2
+    ) {
+      toast.error('Method label, account title, and account number must each be at least 2 characters.');
+      return;
+    }
+    if (method.minAmount < 0 || method.maxAmount < method.minAmount) {
+      toast.error('Maximum amount must be greater than or equal to minimum amount.');
+      return;
+    }
     const id = existingId || safeId('pm');
     try {
       await setDoc(doc(db, 'paymentMethods', id), {
         ...method,
+        label: method.label.trim().slice(0, 60),
+        accountTitle: method.accountTitle.trim().slice(0, 80),
+        accountNumber: method.accountNumber.trim().slice(0, 64),
+        instructions: (method.instructions || '').trim().slice(0, 300),
         updatedAt: serverTimestamp(),
       });
-      await writeAuditLog('PAYMENT_METHOD_SAVE', 'paymentMethod', id, `${method.kind}: ${method.label}`);
+      await writeAuditLog('PAYMENT_METHOD_SAVE', 'paymentMethod', id, `${method.kind}: ${method.label}`.slice(0, 320));
       toast.success('Payment method saved.');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `paymentMethods/${id}`);
@@ -1874,15 +1979,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveSettings: AppContextValue['saveSettings'] = async (next) => {
     if (!isAdmin) return;
     const merged = { ...settings, ...next };
+    if (merged.siteName.trim().length < 2) {
+      toast.error('Website name must be at least 2 characters.');
+      return;
+    }
+    if (merged.supportEmail.trim().length < 3 || !merged.supportEmail.includes('@')) {
+      toast.error('Enter a valid support email address.');
+      return;
+    }
+    if (merged.withdrawalFeePercent < 0 || merged.withdrawalFeePercent > 50) {
+      toast.error('Withdrawal fee must be between 0% and 50%.');
+      return;
+    }
+    if (merged.signupBonus < 0 || merged.signupBonus > 10000) {
+      toast.error('Signup bonus must be between 0 and 10,000 PKR.');
+      return;
+    }
     const cleanLogo = merged.logoUrl ? safeUrl(merged.logoUrl) : '';
     const cleanFavicon = merged.faviconUrl ? safeUrl(merged.faviconUrl) : '/favicon.png';
     const cleanTelegram = merged.telegramLink ? safeUrl(merged.telegramLink) : '';
-    if ((merged.logoUrl && !cleanLogo) || (merged.telegramLink && !cleanTelegram)) {
-      toast.error('Logo and Telegram URLs must use https://, http://, or a relative / path.');
+    if (
+      (merged.logoUrl && !cleanLogo) ||
+      (merged.faviconUrl && !cleanFavicon) ||
+      (merged.telegramLink && !cleanTelegram)
+    ) {
+      toast.error('Logo, Favicon, and Telegram URLs must use https://, http://, or a relative / path.');
       return;
     }
     const safeMerged = {
       ...merged,
+      siteName: sanitizeText(merged.siteName, 80),
+      supportEmail: sanitizeText(merged.supportEmail, 120),
       logoUrl: cleanLogo,
       faviconUrl: cleanFavicon,
       telegramLink: cleanTelegram,
@@ -1949,7 +2076,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `free-earn-money-backup-${Date.now()}.json`;
+    a.download = `money-mizaaj-backup-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
 
@@ -1970,6 +2097,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const exportUserRecordsJson = (user: UserProfile) => {
+    if (!isAdmin) return;
     const payload = {
       profile: user,
       wallet: adminWallets.find((w) => w.userId === user.uid) || null,
@@ -1982,7 +2110,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${user.memberId}-records.json`;
+    a.download = `${sanitizeFilename(user.memberId, 'user')}-records.json`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported JSON records for ${user.username}.`);
@@ -2032,7 +2160,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminSupportSessions,
         loadAdminData,
         adminLoading,
-        loginWithGoogle,
         loginWithEmail,
         registerWithEmail,
         sendRecoveryEmail,

@@ -58,8 +58,17 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  if (import.meta.env.DEV) {
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+    throw new Error(JSON.stringify(errInfo));
+  }
+  const safeError = {
+    error: errInfo.error,
+    operationType: errInfo.operationType,
+    path: errInfo.path,
+  };
+  console.error('Firestore request failed:', safeError.operationType, safeError.path);
+  throw new Error(safeError.error || 'Database request could not be completed.');
 }
 
 let connectionTested = false;

@@ -59,7 +59,7 @@ export const PWAInstallButton: React.FC = () => {
 
   if (isInstallable) {
     return (
-      <Button variant="secondary" size="sm" onClick={install} title="Install Free Earn Money App">
+      <Button variant="secondary" size="sm" onClick={install} title="Install Money Mizaaj App">
         <Download className="w-4 h-4" />
         <span className="hidden sm:inline">Install App</span>
       </Button>
@@ -77,7 +77,7 @@ export const PWAInstallButton: React.FC = () => {
           open={showIOSGuide}
           onClose={() => setShowIOSGuide(false)}
           title="Install on iPhone / iPad"
-          description="Add Free Earn Money to your home screen for quick app access."
+          description="Add Money Mizaaj to your home screen for quick app access."
         >
           <ol className="list-decimal list-inside space-y-2 text-body-md text-light-on-surface dark:text-dark-on-surface mb-4">
             <li>Tap the Share button in Safari&apos;s toolbar.</li>

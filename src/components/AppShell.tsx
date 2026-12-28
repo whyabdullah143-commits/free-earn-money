@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
   CreditCard,
@@ -93,11 +94,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
-      {/* Desktop Collapsible Sidebar (Faithful to Stitch HTML) */}
+    <div className="min-h-screen w-full overflow-x-clip flex bg-transparent text-light-on-background dark:text-dark-on-background">
+      {/* Desktop Collapsible Glass Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/85 backdrop-blur-xl border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex-col justify-between p-4 transition-all duration-200 sticky top-0 h-screen overflow-y-auto',
+          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/68 dark:bg-dark-surface-container-low/68 backdrop-blur-2xl border-r border-white/60 dark:border-dark-outline-variant/60 flex-col justify-between p-4 transition-all duration-300 ease-out sticky top-0 h-screen overflow-y-auto shadow-[1px_0_24px_rgba(37,99,235,0.06)]',
           sidebarCollapsed ? 'w-20' : 'w-64',
         )}
       >
@@ -110,7 +111,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               <img
                 src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
-                alt="Free Earn Money Logo"
+                alt="Money Mizaaj Logo"
                 className="w-10 h-10 rounded-full object-contain shrink-0"
                 referrerPolicy="no-referrer"
               />
@@ -141,15 +142,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   aria-current={active ? 'page' : undefined}
                   title={sidebarCollapsed ? label : undefined}
                   className={cn(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-md text-left transition-colors duration-150 cursor-pointer',
+                    'relative isolate flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors duration-150 cursor-pointer',
                     active
-                      ? 'bg-light-primary dark:bg-royal-blue text-white shadow-md shadow-royal-blue/20'
-                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface',
+                      ? 'text-white'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/60 hover:text-light-on-surface dark:hover:text-dark-on-surface',
                   )}
                 >
-                  <Icon className="w-5 h-5 shrink-0" />
+                  {active && (
+                    <motion.span
+                      layoutId="user-sidebar-active"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-light-primary to-royal-blue dark:from-royal-blue dark:to-blue-500 shadow-lg shadow-royal-blue/25 border border-white/25 z-0"
+                    />
+                  )}
+                  <Icon className="relative z-10 w-5 h-5 shrink-0" />
                   {!sidebarCollapsed && (
-                    <span className="font-label text-label-lg whitespace-nowrap truncate">{label}</span>
+                    <span className="relative z-10 font-label text-label-lg whitespace-nowrap truncate">{label}</span>
                   )}
                 </button>
               );
@@ -171,77 +179,87 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileDrawer && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden bg-admin-navy/60 backdrop-blur-sm"
-          onClick={() => setMobileDrawer(false)}
-        >
-          <aside
-            className="w-72 max-w-[85vw] h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col justify-between overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
+      {/* Animated Glass Mobile Drawer */}
+      <AnimatePresence>
+        {mobileDrawer && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 lg:hidden bg-admin-navy/55 backdrop-blur-md"
+            onClick={() => setMobileDrawer(false)}
           >
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <img
-                    src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
-                    alt="Free Earn Money"
-                    className="w-10 h-10 rounded-full object-contain shrink-0"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                    {settings.siteName}
-                  </span>
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="w-72 max-w-[85vw] h-full bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 backdrop-blur-2xl border-r border-white/40 dark:border-dark-outline-variant p-5 flex flex-col justify-between overflow-y-auto shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
+                      alt="Money Mizaaj"
+                      className="w-10 h-10 rounded-full object-contain shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      {settings.siteName}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawer(false)}
+                    aria-label="Close menu"
+                    className="p-2 rounded-full hover:bg-light-surface-container dark:hover:bg-dark-surface-container cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
+                <nav className="flex flex-col gap-1">
+                  {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleNav(key)}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer transition-colors',
+                        activeRoute === key
+                          ? 'bg-gradient-to-r from-light-primary to-royal-blue dark:from-royal-blue dark:to-blue-500 text-white shadow-md shadow-royal-blue/25'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70',
+                      )}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className="font-label text-label-lg">{label}</span>
+                    </button>
+                  ))}
+                </nav>
+              </div>
+              <div className="pt-4 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 space-y-1">
                 <button
                   type="button"
-                  onClick={() => setMobileDrawer(false)}
-                  aria-label="Close menu"
-                  className="p-2 rounded-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container cursor-pointer"
+                  onClick={() => {
+                    setMobileDrawer(false);
+                    setConfirmLogout(true);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-light-error dark:text-dark-error hover:bg-light-error-container/60 dark:hover:bg-dark-error-container/40 transition-colors cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <LogOut className="w-5 h-5" />
+                  <span className="font-label text-label-lg">Logout</span>
                 </button>
               </div>
-              <nav className="flex flex-col gap-1">
-                {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleNav(key)}
-                    className={cn(
-                      'flex items-center gap-3 px-3 py-2.5 rounded-md text-left cursor-pointer',
-                      activeRoute === key
-                        ? 'bg-light-primary dark:bg-royal-blue text-white'
-                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container',
-                    )}
-                  >
-                    <Icon className="w-5 h-5 shrink-0" />
-                    <span className="font-label text-label-lg">{label}</span>
-                  </button>
-                ))}
-              </nav>
-            </div>
-            <div className="pt-4 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileDrawer(false);
-                  setConfirmLogout(true);
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-light-error dark:text-dark-error cursor-pointer"
-              >
-                <LogOut className="w-5 h-5" />
-                <span className="font-label text-label-lg">Logout</span>
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0 overflow-x-clip">
-        <header className="sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 bg-light-surface/80 dark:bg-dark-surface/80 backdrop-blur-xl border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-2 sm:gap-4">
+        <header className="sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 bg-light-surface/65 dark:bg-dark-surface/65 backdrop-blur-2xl border-b border-white/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_4px_20px_-8px_rgba(37,99,235,0.10)]">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -336,10 +354,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </main>
       </div>
 
-      {/* Fixed Mobile Bottom Navigation Bar */}
+      {/* Fixed Floating Liquid Glass Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 px-2 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest/78 dark:bg-dark-surface-container-low/80 backdrop-blur-2xl border-t border-white/60 dark:border-sky-blue/20 grid grid-cols-5 shadow-[0_-8px_28px_-12px_rgba(37,99,235,0.16)]"
       >
         {MOBILE_TABS.map(({ key, label, icon: Icon }) => {
           const active = activeRoute === key;
@@ -349,14 +367,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               type="button"
               onClick={() => handleNav(key)}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 text-[11px] font-label cursor-pointer transition-colors',
+                'relative isolate flex flex-col items-center justify-center gap-0.5 py-2 my-1 rounded-2xl text-[11px] font-label cursor-pointer transition-colors',
                 active
                   ? 'text-light-primary dark:text-sky-blue'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant',
               )}
             >
-              <Icon className="w-5 h-5" />
-              <span>{label}</span>
+              {active && (
+                <motion.span
+                  layoutId="user-mobile-active"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-x-1.5 inset-y-0.5 rounded-2xl bg-light-secondary-container/80 dark:bg-royal-blue/25 border border-royal-blue/20 dark:border-sky-blue/30 shadow-inner z-0"
+                />
+              )}
+              <Icon className="relative z-10 w-5 h-5" />
+              <span className="relative z-10">{label}</span>
             </button>
           );
         })}
@@ -367,7 +392,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         open={confirmLogout}
         onClose={() => setConfirmLogout(false)}
         title="Confirm Sign Out"
-        description="Are you sure you want to log out of Free Earn Money?"
+        description="Are you sure you want to log out of Money Mizaaj?"
       >
         <div className="flex items-center justify-end gap-3">
           <Button variant="secondary" onClick={() => setConfirmLogout(false)}>

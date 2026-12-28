@@ -8,7 +8,6 @@ import { Button, Card, Input, Label } from '@/src/components/ui/primitives';
 
 export const AuthView: React.FC = () => {
   const {
-    loginWithGoogle,
     loginWithEmail,
     registerWithEmail,
     sendRecoveryEmail,
@@ -17,14 +16,18 @@ export const AuthView: React.FC = () => {
     toggleTheme,
   } = useApp();
 
-  const [mode, setMode] = useState<'login' | 'register' | 'recovery'>('login');
+  const initialRef =
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('ref') || '').trim().toUpperCase().slice(0, 32)
+      : '';
+  const [mode, setMode] = useState<'login' | 'register' | 'recovery'>(initialRef ? 'register' : 'login');
   const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(initialRef);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,14 +94,14 @@ export const AuthView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-light-background dark:bg-dark-background flex flex-col lg:flex-row">
+    <div className="min-h-screen w-full overflow-x-clip bg-transparent flex flex-col lg:flex-row">
       {/* Left Brand Showcase */}
       <div className="lg:w-1/2 bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue text-white p-5 sm:p-8 lg:p-14 flex flex-col justify-between gap-8 lg:gap-10">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
-              alt="Free Earn Money Logo"
+              alt="Money Mizaaj Logo"
               className="w-12 h-12 rounded-full object-contain drop-shadow-md shrink-0"
               referrerPolicy="no-referrer"
             />
@@ -164,34 +167,41 @@ export const AuthView: React.FC = () => {
           transition={{ duration: 0.35, delay: 0.06, ease: [0.2, 0, 0, 1] }}
           className="w-full max-w-md"
         >
-        <Card className="w-full p-5 sm:p-8 space-y-5 sm:space-y-6">
+        <Card className="w-full p-5 sm:p-8 space-y-5 sm:space-y-6 classic-3d-card-lg">
           <div>
             <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
               {mode === 'login' ? 'Sign In' : mode === 'register' ? 'Create Account' : 'Password Recovery'}
             </h2>
             <p className="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {mode === 'login'
-                ? 'Access your Free Earn Money wallet and referral dashboard.'
+                ? 'Access your Money Mizaaj wallet and referral dashboard.'
                 : mode === 'register'
                 ? 'Register to receive your Rs. 50.00 signup bonus.'
                 : 'Enter your registered email to receive a secure reset link.'}
             </p>
           </div>
 
-          <div className="flex rounded-lg bg-light-surface-container dark:bg-dark-surface-container p-1 gap-1">
+          <div className="flex rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-1 gap-1 classic-3d-inset">
             <button
               type="button"
               onClick={() => {
                 setMode('login');
                 setError('');
               }}
-              className={`flex-1 py-2 text-xs font-label rounded-md transition-colors cursor-pointer ${
+              className={`relative isolate flex-1 py-2 text-xs font-label rounded-lg transition-colors cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
+                  ? 'text-light-on-surface dark:text-dark-on-surface'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
             >
-              Sign In
+              {mode === 'login' && (
+                <motion.span
+                  layoutId="auth-mode-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant/60 dark:border-dark-outline-variant shadow-sm border-b-2 border-b-light-outline-variant dark:border-b-black/40 z-0"
+                />
+              )}
+              <span className="relative z-10">Sign In</span>
             </button>
             <button
               type="button"
@@ -199,13 +209,20 @@ export const AuthView: React.FC = () => {
                 setMode('register');
                 setError('');
               }}
-              className={`flex-1 py-2 text-xs font-label rounded-md transition-colors cursor-pointer ${
+              className={`relative isolate flex-1 py-2 text-xs font-label rounded-lg transition-colors cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
+                  ? 'text-light-on-surface dark:text-dark-on-surface'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
             >
-              Register
+              {mode === 'register' && (
+                <motion.span
+                  layoutId="auth-mode-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant/60 dark:border-dark-outline-variant shadow-sm border-b-2 border-b-light-outline-variant dark:border-b-black/40 z-0"
+                />
+              )}
+              <span className="relative z-10">Register</span>
             </button>
           </div>
 
@@ -336,7 +353,7 @@ export const AuthView: React.FC = () => {
                     className="mt-0.5 rounded border-light-outline-variant"
                   />
                   <span>
-                    I accept the Terms &amp; Conditions and Privacy Policy of Free Earn Money.
+                    I accept the Terms &amp; Conditions and Privacy Policy of Money Mizaaj.
                   </span>
                 </label>
               </>
@@ -354,13 +371,43 @@ export const AuthView: React.FC = () => {
           </form>
 
           {mode === 'login' && (
-            <button
-              type="button"
-              onClick={() => setMode('recovery')}
-              className="w-full text-center text-xs font-label text-light-primary dark:text-sky-blue hover:underline cursor-pointer"
-            >
-              Forgot password? Recover via verified email
-            </button>
+            <div className="flex flex-col items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMode('recovery')}
+                className="text-center text-xs font-label text-light-primary dark:text-sky-blue hover:underline cursor-pointer"
+              >
+                Forgot password? Recover via verified email
+              </button>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                New here?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError('');
+                  }}
+                  className="font-label text-light-primary dark:text-sky-blue hover:underline cursor-pointer"
+                >
+                  Create an account
+                </button>
+              </p>
+            </div>
+          )}
+          {mode === 'register' && (
+            <p className="text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-1">
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                className="font-label text-light-primary dark:text-sky-blue hover:underline cursor-pointer"
+              >
+                Sign In
+              </button>
+            </p>
           )}
           {mode === 'recovery' && (
             <button
@@ -371,53 +418,6 @@ export const AuthView: React.FC = () => {
               Back to Sign In
             </button>
           )}
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-light-outline-variant/60 dark:border-dark-outline-variant" />
-            <span className="mx-3 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              or continue instantly
-            </span>
-            <div className="flex-grow border-t border-light-outline-variant/60 dark:border-dark-outline-variant" />
-          </div>
-
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            className="w-full"
-            disabled={busy}
-            onClick={async () => {
-              setError('');
-              setBusy(true);
-              try {
-                await loginWithGoogle();
-              } catch {
-                // toast handled
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.74 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.6c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.68-5.17 3.68-8.82z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-              />
-            </svg>
-            <span>Continue with Google</span>
-          </Button>
         </Card>
         </motion.div>
       </div>

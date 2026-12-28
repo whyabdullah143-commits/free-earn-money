@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Area,
   AreaChart,
@@ -9,7 +10,6 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -31,6 +31,7 @@ import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { DEFAULT_FAQS, PLAN_STARTER_SRC, WALLET_HERO_SRC } from '@/src/data/defaults';
 import {
+  copyTextSafe,
   formatKarachiDate,
   formatKarachiDay,
   formatPKR,
@@ -96,7 +97,7 @@ export const DashboardView: React.FC = () => {
       )}
 
       {/* Hero Wallet Summary */}
-      <section className="rounded-2xl bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue p-5 sm:p-8 text-white shadow-2xl shadow-royal-blue/20 grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
+      <section className="lg-hero-glass lg-glow-border rounded-2xl bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue p-5 sm:p-8 text-white grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
         <div className="lg:col-span-8 flex flex-col gap-3">
           <span className="inline-flex w-fit items-center gap-1.5 px-3 py-1 rounded-full bg-admin-navy/50 border border-white/30 text-xs font-label">
             PKR Wallet · Live Balance
@@ -153,30 +154,43 @@ export const DashboardView: React.FC = () => {
           { label: 'Pending Withdrawals', value: pendingWithdrawals, hint: 'Reserved in ledger' },
           { label: 'Signup Bonus Credit', value: wallet?.bonusBalance ?? 0, hint: 'Promotional bonus bucket' },
           { label: 'Referral Earnings', value: wallet?.referralEarnings ?? 0, hint: 'Referral rewards tracker' },
-        ].map((kpi) => (
-          <Card key={kpi.label} className="p-5 flex flex-col gap-1">
+        ].map((kpi, idx) => (
+          <motion.div
+            key={kpi.label}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Card data-tilt="true" className="p-5 flex flex-col gap-1 h-full">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {kpi.label}
+              </span>
+              <p className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                <AnimatedBalance value={kpi.value} />
+              </p>
+              <span className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {kpi.hint}
+              </span>
+            </Card>
+          </motion.div>
+        ))}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Card data-tilt="true" className="p-5 flex flex-col gap-1 h-full">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {kpi.label}
+              Active Plans
             </span>
-            <p className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-              <AnimatedBalance value={kpi.value} />
+            <p className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              {activePlan ? 1 : 0}
             </p>
             <span className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {kpi.hint}
+              {activePlan ? `Next claim: ${formatKarachiDay(activePlan.nextClaimDate)}` : 'No active plan'}
             </span>
           </Card>
-        ))}
-        <Card className="p-5 flex flex-col gap-1">
-          <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Active Plans
-          </span>
-          <p className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
-            {activePlan ? 1 : 0}
-          </p>
-          <span className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {activePlan ? `Next claim: ${formatKarachiDay(activePlan.nextClaimDate)}` : 'No active plan'}
-          </span>
-        </Card>
+        </motion.div>
       </section>
 
       {/* Chart & Recent Transactions */}
@@ -283,7 +297,7 @@ export const WalletView: React.FC = () => {
       </div>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5 space-y-1">
+        <Card data-tilt="true" className="p-5 space-y-1">
           <span className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Combined Total Balance
           </span>
@@ -291,7 +305,7 @@ export const WalletView: React.FC = () => {
             <AnimatedBalance value={wallet?.totalBalance ?? 0} />
           </p>
         </Card>
-        <Card className="p-5 space-y-1">
+        <Card data-tilt="true" className="p-5 space-y-1">
           <span className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Total Deposits
           </span>
@@ -299,7 +313,7 @@ export const WalletView: React.FC = () => {
             <AnimatedBalance value={wallet?.totalDeposit ?? 0} />
           </p>
         </Card>
-        <Card className="p-5 space-y-1">
+        <Card data-tilt="true" className="p-5 space-y-1">
           <span className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Promotional Bonus Bucket
           </span>
@@ -307,7 +321,7 @@ export const WalletView: React.FC = () => {
             <AnimatedBalance value={wallet?.bonusBalance ?? 0} />
           </p>
         </Card>
-        <Card className="p-5 space-y-1">
+        <Card data-tilt="true" className="p-5 space-y-1">
           <span className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Reserved Balance
           </span>
@@ -379,6 +393,7 @@ export const WalletView: React.FC = () => {
 export const PlansView: React.FC = () => {
   const { plans, userPlans, wallet, purchaseDemoPlan, claimPlanEarnings } = useApp();
   const [confirmPlan, setConfirmPlan] = useState<typeof plans[0] | null>(null);
+  const [flippedPlanId, setFlippedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const activeUserPlan = userPlans.find((u) => u.status === 'active');
@@ -418,9 +433,9 @@ export const PlansView: React.FC = () => {
               Daily Claim ({formatPKR(activeUserPlan.dailyEarning)})
             </Button>
           </div>
-          <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+          <div className="w-full h-3 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden p-0.5">
             <div
-              className="h-full bg-royal-blue transition-all"
+              className="lg-progress-bar h-full rounded-full transition-all duration-700 ease-out"
               style={{
                 width: `${Math.min(100, (activeUserPlan.claimedDays / activeUserPlan.durationDays) * 100)}%`,
               }}
@@ -437,71 +452,136 @@ export const PlansView: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {plans.filter((p) => p.status === 'active').map((plan) => {
           const owned = userPlans.some((up) => up.planId === plan.id);
+          const isFlipped = flippedPlanId === plan.id;
           return (
-            <Card key={plan.id} className="overflow-hidden flex flex-col">
-              <div className="aspect-[4/3] bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
-                <img
-                  src={safeUrl(plan.imageUrl) || PLAN_STARTER_SRC}
-                  alt={plan.name}
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-              <div className="p-6 flex-1 flex flex-col gap-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-headline text-headline-sm">{plan.name}</h3>
-                    <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Active Plan · Version {plan.version}
+            <div key={plan.id} className="lg-flip-scene">
+              <div className="lg-flip-inner h-full" data-flipped={isFlipped ? 'true' : 'false'}>
+                {/* Front Face */}
+                <Card data-tilt="true" className="lg-flip-face overflow-hidden flex flex-col h-full">
+                  <div className="aspect-[4/3] bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                    <img
+                      src={safeUrl(plan.imageUrl) || PLAN_STARTER_SRC}
+                      alt={plan.name}
+                      className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <div className="p-6 flex-1 flex flex-col gap-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-headline text-headline-sm">{plan.name}</h3>
+                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Active Plan · Version {plan.version}
+                        </p>
+                      </div>
+                      <StatusText status={owned ? 'active' : 'open'} />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
+                        <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Plan Price
+                        </span>
+                        <p className="font-mono font-semibold tabular-nums">{formatPKR(plan.price)}</p>
+                      </div>
+                      <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
+                        <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Daily Earning
+                        </span>
+                        <p className="font-mono font-semibold tabular-nums">{formatPKR(plan.dailyEarning)}</p>
+                      </div>
+                      <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
+                        <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Duration
+                        </span>
+                        <p className="font-mono font-semibold tabular-nums">{plan.durationDays} days</p>
+                      </div>
+                      <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
+                        <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Total Payout
+                        </span>
+                        <p className="font-mono font-semibold tabular-nums">{formatPKR(plan.totalPayout)}</p>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1 line-clamp-2">
+                      {plan.disclosedTerms}
                     </p>
-                  </div>
-                  <StatusText status={owned ? 'active' : 'open'} />
-                </div>
 
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
-                    <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Virtual Price
-                    </span>
-                    <p className="font-mono font-semibold">{formatPKR(plan.price)}</p>
+                    <div className="flex gap-2">
+                      <Button
+                        disabled={owned || !!activeUserPlan}
+                        onClick={() => setConfirmPlan(plan)}
+                        className="flex-1"
+                      >
+                        {owned
+                          ? 'Already Purchased'
+                          : activeUserPlan
+                          ? 'Active Plan In Progress'
+                          : `Activate (${formatPKR(plan.price)})`}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="md"
+                        aria-label={`View full terms for ${plan.name}`}
+                        onClick={() => setFlippedPlanId(isFlipped ? null : plan.id)}
+                      >
+                        Terms
+                      </Button>
+                    </div>
                   </div>
-                  <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
-                    <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Daily Sim.
-                    </span>
-                    <p className="font-mono font-semibold">{formatPKR(plan.dailyEarning)}</p>
-                  </div>
-                  <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
-                    <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Duration
-                    </span>
-                    <p className="font-mono font-semibold">{plan.durationDays} days</p>
-                  </div>
-                  <div className="rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container p-3">
-                    <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Sim. Total
-                    </span>
-                    <p className="font-mono font-semibold">{formatPKR(plan.totalPayout)}</p>
-                  </div>
-                </div>
+                </Card>
 
-                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1">
-                  {plan.disclosedTerms}
-                </p>
-
-                <Button
-                  disabled={owned || !!activeUserPlan}
-                  onClick={() => setConfirmPlan(plan)}
-                  className="w-full"
-                >
-                  {owned
-                    ? 'Already Purchased'
-                    : activeUserPlan
-                    ? 'Active Plan In Progress'
-                    : `Activate Plan (${formatPKR(plan.price)})`}
-                </Button>
+                {/* Back Face (3D Flip Terms Summary) */}
+                <Card className="lg-flip-back p-6 flex flex-col justify-between gap-4 bg-gradient-to-br from-light-surface-container-lowest/95 to-light-secondary-container/60 dark:from-dark-surface-container-low/95 dark:to-dark-secondary-container/40">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-label text-light-primary dark:text-sky-blue">
+                          Plan Breakdown · v{plan.version}
+                        </span>
+                        <h3 className="font-headline text-headline-sm">{plan.name}</h3>
+                      </div>
+                      <StatusText status={owned ? 'active' : 'open'} />
+                    </div>
+                    <div className="space-y-2 text-sm border-y border-light-outline-variant/50 dark:border-dark-outline-variant/60 py-3">
+                      <div className="flex justify-between">
+                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Activation Price</span>
+                        <span className="font-mono font-semibold tabular-nums">{formatPKR(plan.price)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Daily Claim</span>
+                        <span className="font-mono font-semibold tabular-nums">{formatPKR(plan.dailyEarning)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Payout ({plan.durationDays}d)</span>
+                        <span className="font-mono font-semibold tabular-nums text-success dark:text-emerald-300">{formatPKR(plan.totalPayout)}</span>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-label text-light-on-surface dark:text-dark-on-surface">
+                        Disclosed Terms
+                      </p>
+                      <p className="text-xs leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {plan.disclosedTerms}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      disabled={owned || !!activeUserPlan}
+                      onClick={() => setConfirmPlan(plan)}
+                      className="flex-1"
+                    >
+                      {owned ? 'Already Purchased' : activeUserPlan ? 'Active Plan In Progress' : `Activate (${formatPKR(plan.price)})`}
+                    </Button>
+                    <Button variant="secondary" onClick={() => setFlippedPlanId(null)}>
+                      Back
+                    </Button>
+                  </div>
+                </Card>
               </div>
-            </Card>
+            </div>
           );
         })}
       </div>
@@ -592,25 +672,31 @@ export const DepositView: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label>Payment Method</Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {depMethods.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedId(m.id)}
-                    className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                      selectedMethod?.id === m.id
-                        ? 'border-royal-blue bg-light-secondary-container/60 dark:bg-dark-secondary-container/60'
-                        : 'border-light-outline-variant/60 dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
-                    }`}
-                  >
-                    <p className="font-label text-sm">{m.label}</p>
-                    <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Min {formatPKR(m.minAmount)}
-                    </p>
-                  </button>
-                ))}
-              </div>
+              {depMethods.length === 0 ? (
+                <p className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  No deposit methods are currently enabled. Please contact support.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {depMethods.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedId(m.id)}
+                      className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        selectedMethod?.id === m.id
+                          ? 'border-royal-blue bg-light-secondary-container/60 dark:bg-dark-secondary-container/60'
+                          : 'border-light-outline-variant/60 dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                      }`}
+                    >
+                      <p className="font-label text-sm">{m.label}</p>
+                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {formatPKR(m.minAmount)} – {formatPKR(m.maxAmount)}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {selectedMethod && (
@@ -626,9 +712,11 @@ export const DepositView: React.FC = () => {
                   type="button"
                   size="sm"
                   variant="secondary"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(selectedMethod.accountNumber);
-                    toast.success('Receiving account number copied.');
+                  aria-label="Copy receiving account number"
+                  onClick={async () => {
+                    const ok = await copyTextSafe(selectedMethod.accountNumber);
+                    if (ok) toast.success('Receiving account number copied.');
+                    else toast.error('Copy blocked by browser. Please copy manually.');
                   }}
                 >
                   <Copy className="w-4 h-4" />
@@ -641,7 +729,8 @@ export const DepositView: React.FC = () => {
               <Input
                 id="dep-amount"
                 type="number"
-                min={Math.max(100, settings.minDeposit)}
+                min={Math.max(100, settings.minDeposit, selectedMethod?.minAmount || 0)}
+                max={selectedMethod?.maxAmount || undefined}
                 step="1"
                 required
                 value={amount}
@@ -792,23 +881,31 @@ export const WithdrawalView: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="wd-method">Payment Method</Label>
-              <Select
-                id="wd-method"
-                value={selectedMethod?.id || ''}
-                onChange={(e) => setSelectedId(e.target.value)}
-              >
-                {wdMethods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
+              {wdMethods.length === 0 ? (
+                <p className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  No withdrawal methods are currently enabled. Please contact support.
+                </p>
+              ) : (
+                <Select
+                  id="wd-method"
+                  value={selectedMethod?.id || ''}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                >
+                  {wdMethods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({formatPKR(m.minAmount)} – {formatPKR(m.maxAmount)})
+                    </option>
+                  ))}
+                </Select>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wd-holder">Account Holder Name</Label>
               <Input
                 id="wd-holder"
                 required
+                minLength={2}
+                maxLength={80}
                 value={holderName}
                 onChange={(e) => setHolderName(e.target.value)}
                 placeholder="Full account title"
@@ -819,6 +916,7 @@ export const WithdrawalView: React.FC = () => {
               <Input
                 id="wd-account"
                 required
+                minLength={4}
                 autoComplete="off"
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
@@ -830,7 +928,8 @@ export const WithdrawalView: React.FC = () => {
               <Input
                 id="wd-amount"
                 type="number"
-                min={settings.minWithdrawal}
+                min={Math.max(100, settings.minWithdrawal, selectedMethod?.minAmount || 0)}
+                max={selectedMethod?.maxAmount || undefined}
                 step="1"
                 required
                 value={amount}
@@ -1013,13 +1112,14 @@ export const NotificationsView: React.FC = () => {
           </p>
         ) : (
           notifications.map((n) => (
-            <div
+            <button
               key={n.id}
+              type="button"
               onClick={() => !n.read && markNotificationRead(n.id)}
-              className={`p-4 rounded-xl border transition-colors cursor-pointer ${
+              className={`w-full text-left p-4 rounded-xl border transition-colors ${
                 n.read
-                  ? 'border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-transparent'
-                  : 'border-royal-blue/40 bg-light-secondary-container/40 dark:bg-dark-secondary-container/40'
+                  ? 'border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-transparent cursor-default'
+                  : 'border-royal-blue/40 bg-light-secondary-container/40 dark:bg-dark-secondary-container/40 cursor-pointer hover:border-royal-blue'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -1030,11 +1130,12 @@ export const NotificationsView: React.FC = () => {
                   </p>
                   <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">
                     {formatKarachiDate(n.createdAt)} · {n.category}
+                    {!n.read ? ' · Tap to mark read' : ''}
                   </p>
                 </div>
                 {!n.read && <StatusText status="open" />}
               </div>
-            </div>
+            </button>
           ))
         )}
       </div>
@@ -1118,7 +1219,7 @@ export const ProfileSettingsView: React.FC = () => {
           >
             <div className="space-y-1.5">
               <Label htmlFor="pf-name">Username</Label>
-              <Input id="pf-name" value={username} onChange={(e) => setUsername(e.target.value)} required />
+              <Input id="pf-name" minLength={3} maxLength={40} value={username} onChange={(e) => setUsername(e.target.value)} required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pf-mobile">Mobile Number</Label>
@@ -1172,7 +1273,15 @@ export const ProfileSettingsView: React.FC = () => {
       >
         <div className="flex justify-end gap-3">
           <Button variant="secondary" onClick={() => setShowLogout(false)}>Cancel</Button>
-          <Button variant="danger" onClick={() => logout()}>Confirm Logout</Button>
+          <Button
+            variant="danger"
+            onClick={async () => {
+              setShowLogout(false);
+              await logout();
+            }}
+          >
+            Confirm Logout
+          </Button>
         </div>
       </Dialog>
     </div>
@@ -1208,14 +1317,20 @@ export const HelpCenterView: React.FC = () => {
           <MessageSquare className="w-6 h-6 text-royal-blue" />
           <div>
             <p className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">Telegram Support</p>
-            <a
-              href={safeUrl(settings.telegramLink) || '#'}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm font-medium text-royal-blue dark:text-sky-blue hover:underline"
-            >
-              Open Telegram Channel
-            </a>
+            {safeUrl(settings.telegramLink) ? (
+              <a
+                href={safeUrl(settings.telegramLink)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-medium text-royal-blue dark:text-sky-blue hover:underline"
+              >
+                Open Telegram Channel
+              </a>
+            ) : (
+              <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Not configured yet
+              </span>
+            )}
           </div>
         </Card>
         <Card className="p-5 flex items-center gap-3">
@@ -1249,7 +1364,7 @@ export const HelpCenterView: React.FC = () => {
           >
             <div className="space-y-1.5">
               <Label htmlFor="tkt-subject">Subject</Label>
-              <Input id="tkt-subject" required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Short summary of your request" />
+              <Input id="tkt-subject" minLength={3} maxLength={120} required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Short summary of your request" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="tkt-cat">Category</Label>
@@ -1261,7 +1376,7 @@ export const HelpCenterView: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="tkt-msg">Message</Label>
-              <Textarea id="tkt-msg" rows={4} required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Describe your issue clearly..." />
+              <Textarea id="tkt-msg" rows={4} minLength={5} maxLength={1000} required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Describe your issue clearly..." />
             </div>
             <Button type="submit" className="w-full">
               <Send className="w-4 h-4" /> Submit Ticket
@@ -1301,20 +1416,31 @@ export const HelpCenterView: React.FC = () => {
           </div>
           <div className="space-y-2">
             {filteredFaqs.map((f, idx) => (
-              <div key={f.q} className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant overflow-hidden">
+              <div key={f.q} className="rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant overflow-hidden bg-light-surface-container-lowest/40 dark:bg-dark-surface-container/30 backdrop-blur-sm">
                 <button
                   type="button"
                   onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                  className="w-full px-4 py-3 flex items-center justify-between text-left text-sm font-label cursor-pointer"
+                  aria-expanded={openFaq === idx}
+                  className="w-full px-4 py-3 flex items-center justify-between text-left text-sm font-label cursor-pointer hover:bg-light-surface-container/50 dark:hover:bg-dark-surface-container/50 transition-colors"
                 >
                   <span>{f.q}</span>
-                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openFaq === idx ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180 text-royal-blue dark:text-sky-blue' : ''}`} />
                 </button>
-                {openFaq === idx && (
-                  <p className="px-4 pb-3 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {f.a}
-                  </p>
-                )}
+                <AnimatePresence initial={false}>
+                  {openFaq === idx && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <p className="px-4 pb-3.5 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {f.a}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             ))}
           </div>

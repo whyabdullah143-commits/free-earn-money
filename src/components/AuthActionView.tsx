@@ -122,7 +122,7 @@ export const AuthActionView: React.FC<AuthActionViewProps> = ({
         <div className="flex flex-col items-center gap-3">
           <img
             src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
-            alt="Free Earn Money Logo"
+            alt="Money Mizaaj Logo"
             className="w-16 h-16 rounded-full object-contain drop-shadow-md"
             referrerPolicy="no-referrer"
           />

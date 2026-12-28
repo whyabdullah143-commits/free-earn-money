@@ -10,11 +10,11 @@
 7. Every timestamp field (`createdAt`, `updatedAt`) is validated server-side against `request.time`.
 8. Withdrawals must enforce `amount >= 100`, `feeAmount >= 0`, `netAmount == amount - feeAmount` (within float rounding tolerance), and masked account numbers only.
 9. Real-money flag `realMoneyEnabled` remains `false` in demo settings unless modified by a verified Super Admin.
-10. Bootstrapped Super Admin (`abdullahabdullah88380@gmail.com`) strictly requires `request.auth.token.email_verified == true`.
+10. Bootstrapped Super Admin (`whyabdullah143@gmail.com`) strictly requires `request.auth.token.email_verified == true`.
 
 ## 2. Dirty Dozen Attack Payloads (Expected: PERMISSION_DENIED)
 1. **Self-Admin Escalation**: `POST /users/u1` with `{ role: "super_admin" }`
-2. **Email Spoofing Admin Read**: Read `/adminAuditLogs` with `email: "abdullahabdullah88380@gmail.com"`, `email_verified: false`
+2. **Email Spoofing Admin Read**: Read `/adminAuditLogs` with `email: "whyabdullah143@gmail.com"`, `email_verified: false`
 3. **Cross-User PII Read**: User `u1` executes `GET /users/u2`
 4. **Shadow Field Injection**: `POST /deposits/d1` adding `{ autoApprove: true }`
 5. **Client-Spoofed Deposit Approval**: User `u1` creates deposit with `{ status: "completed" }`

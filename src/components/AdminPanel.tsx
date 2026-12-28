@@ -555,7 +555,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const pagedAuditLogs = filteredAuditLogs.slice((auditPage - 1) * PAGE_SIZE, auditPage * PAGE_SIZE);
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <div className="min-h-screen w-full overflow-x-clip flex bg-transparent text-light-on-background dark:text-dark-on-background">
       {/* Desktop Collapsible Slide Sidebar */}
       <aside
         className={`hidden lg:flex shrink-0 bg-admin-navy text-slate-200 border-r border-slate-800 flex-col justify-between p-3 sticky top-0 h-screen overflow-y-auto transition-all duration-200 ${
@@ -798,7 +798,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
               {/* ─── DASHBOARD ────────────────────────────────────────────── */}
               {activeRoute === 'admin-dashboard' && (
                 <div className="space-y-5">
-                  <Card className="p-4 sm:p-5 bg-gradient-to-r from-admin-navy to-royal-blue text-white border-0 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                  <Card className="lg-hero-glass lg-glow-border p-4 sm:p-5 bg-gradient-to-r from-admin-navy to-royal-blue text-white border-0 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-xs text-white/75 font-label">Single Centralized Master Admin</p>
                       <p className="font-headline text-title-md sm:text-headline-sm">
@@ -826,7 +826,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
                       >
-                        <Card className="p-5 hover:-translate-y-0.5 transition-transform duration-200">
+                        <Card data-tilt="true" className="p-5 hover:-translate-y-0.5 transition-transform duration-200">
                           <p className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
                             {label}
                           </p>
@@ -1612,12 +1612,16 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                     </Select>
                     <Input
                       required
+                      minLength={2}
+                      maxLength={120}
                       placeholder="Notification title"
                       value={notifTitle}
                       onChange={(e) => setNotifTitle(e.target.value)}
                     />
                     <Textarea
                       required
+                      minLength={2}
+                      maxLength={1000}
                       placeholder="Notification message"
                       value={notifBody}
                       onChange={(e) => setNotifBody(e.target.value)}
@@ -1648,12 +1652,16 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                     >
                       <Input
                         required
+                        minLength={2}
+                        maxLength={120}
                         placeholder="Banner title"
                         value={annTitle}
                         onChange={(e) => setAnnTitle(e.target.value)}
                       />
                       <Textarea
                         required
+                        minLength={2}
+                        maxLength={1000}
                         placeholder="Banner message"
                         value={annMsg}
                         onChange={(e) => setAnnMsg(e.target.value)}
@@ -1735,11 +1743,11 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                     >
                       <div className="space-y-1">
                         <Label>Website Name</Label>
-                        <Input value={sName} onChange={(e) => setSName(e.target.value)} />
+                        <Input required minLength={2} maxLength={80} value={sName} onChange={(e) => setSName(e.target.value)} />
                       </div>
                       <div className="space-y-1">
                         <Label>Logo URL</Label>
-                        <Input value={sLogo} onChange={(e) => setSLogo(e.target.value)} placeholder="/logo.png or https://..." />
+                        <Input value={sLogo} onChange={(e) => setSLogo(e.target.value)} placeholder="/assets/aistudio/Money_Mizaaj_circular_fintech_badge_271d39a1.png or https://..." />
                       </div>
                       <div className="space-y-1">
                         <Label>Favicon URL</Label>
@@ -1747,23 +1755,23 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       </div>
                       <div className="space-y-1">
                         <Label>Support Email</Label>
-                        <Input value={sEmail} onChange={(e) => setSEmail(e.target.value)} />
+                        <Input type="email" required value={sEmail} onChange={(e) => setSEmail(e.target.value)} />
                       </div>
                       <div className="space-y-1">
                         <Label>Min Deposit (PKR)</Label>
-                        <Input type="number" value={sMinDep} onChange={(e) => setSMinDep(e.target.value)} />
+                        <Input type="number" min={1} required value={sMinDep} onChange={(e) => setSMinDep(e.target.value)} />
                       </div>
                       <div className="space-y-1">
                         <Label>Min Withdrawal (PKR)</Label>
-                        <Input type="number" value={sMinWd} onChange={(e) => setSMinWd(e.target.value)} />
+                        <Input type="number" min={1} required value={sMinWd} onChange={(e) => setSMinWd(e.target.value)} />
                       </div>
                       <div className="space-y-1">
                         <Label>Withdrawal Fee (%)</Label>
-                        <Input type="number" value={sFee} onChange={(e) => setSFee(e.target.value)} />
+                        <Input type="number" min={0} max={50} step="0.1" required value={sFee} onChange={(e) => setSFee(e.target.value)} />
                       </div>
                       <div className="space-y-1">
                         <Label>Signup Bonus (PKR)</Label>
-                        <Input type="number" value={sBonus} onChange={(e) => setSBonus(e.target.value)} />
+                        <Input type="number" min={0} max={10000} required value={sBonus} onChange={(e) => setSBonus(e.target.value)} />
                       </div>
                       <div className="sm:col-span-2 space-y-1">
                         <Label>Telegram Link</Label>
@@ -2171,8 +2179,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             <option value="debit">Debit (-)</option>
           </Select>
           <Input type="number" min="1" required value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="Amount (PKR)" />
-          <Input required value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Reason for accounting correction" />
-          <Input required value={adjEvidence} onChange={(e) => setAdjEvidence(e.target.value)} placeholder="Evidence / Ticket Reference ID" />
+          <Input required minLength={3} maxLength={320} value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Reason for accounting correction" />
+          <Input required minLength={1} maxLength={120} value={adjEvidence} onChange={(e) => setAdjEvidence(e.target.value)} placeholder="Evidence / Ticket Reference ID" />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setActiveUserAction(null)}>Cancel</Button>
             <Button type="submit">Confirm Audited Adjustment</Button>
@@ -2196,7 +2204,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             setSupportReason('');
           }}
         >
-          <Textarea required value={supportReason} onChange={(e) => setSupportReason(e.target.value)} placeholder="Support ticket number & authorization reason..." />
+          <Textarea required minLength={3} maxLength={320} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} placeholder="Support ticket number & authorization reason..." />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setActiveUserAction(null)}>Cancel</Button>
             <Button type="submit">Start Read-Only Session</Button>
@@ -2252,13 +2260,13 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             setPlanDialog(false);
           }}
         >
-          <Input required placeholder="Plan name" value={pName} onChange={(e) => setPName(e.target.value)} />
+          <Input required minLength={2} maxLength={80} placeholder="Plan name" value={pName} onChange={(e) => setPName(e.target.value)} />
           <div className="grid grid-cols-3 gap-2">
             <Input type="number" min="1" required placeholder="Price" value={pPrice} onChange={(e) => setPPrice(e.target.value)} />
             <Input type="number" min="1" required placeholder="Daily" value={pDaily} onChange={(e) => setPDaily(e.target.value)} />
             <Input type="number" min="1" required placeholder="Days" value={pDays} onChange={(e) => setPDays(e.target.value)} />
           </div>
-          <Textarea required rows={3} value={pTerms} onChange={(e) => setPTerms(e.target.value)} placeholder="Disclosed plan terms" />
+          <Textarea required minLength={5} maxLength={600} rows={3} value={pTerms} onChange={(e) => setPTerms(e.target.value)} placeholder="Disclosed plan terms" />
           <Button type="submit" className="w-full">Save Plan Version</Button>
         </form>
       </Dialog>
@@ -2289,12 +2297,12 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             <option value="deposit">Deposit Method</option>
             <option value="withdrawal">Withdrawal Method</option>
           </Select>
-          <Input required placeholder="Method label (e.g. JazzCash)" value={pmLabel} onChange={(e) => setPmLabel(e.target.value)} />
-          <Input required placeholder="Account title" value={pmTitle} onChange={(e) => setPmTitle(e.target.value)} />
-          <Input required placeholder="Account number" value={pmNumber} onChange={(e) => setPmNumber(e.target.value)} />
+          <Input required minLength={2} maxLength={60} placeholder="Method label (e.g. JazzCash)" value={pmLabel} onChange={(e) => setPmLabel(e.target.value)} />
+          <Input required minLength={2} maxLength={80} placeholder="Account title" value={pmTitle} onChange={(e) => setPmTitle(e.target.value)} />
+          <Input required minLength={2} maxLength={60} placeholder="Account number" value={pmNumber} onChange={(e) => setPmNumber(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
-            <Input type="number" required value={pmMin} onChange={(e) => setPmMin(e.target.value)} placeholder="Min PKR" />
-            <Input type="number" required value={pmMax} onChange={(e) => setPmMax(e.target.value)} placeholder="Max PKR" />
+            <Input type="number" min={1} required value={pmMin} onChange={(e) => setPmMin(e.target.value)} placeholder="Min PKR" />
+            <Input type="number" min={1} required value={pmMax} onChange={(e) => setPmMax(e.target.value)} placeholder="Max PKR" />
           </div>
           <Textarea rows={2} value={pmInstructions} onChange={(e) => setPmInstructions(e.target.value)} placeholder="Instructions shown to users..." />
           <label className="flex items-center gap-2 text-sm cursor-pointer">

@@ -4,7 +4,7 @@ import { Copy, Link2, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { REFERRAL_GIFT_SRC } from '@/src/data/defaults';
-import { formatKarachiDay, formatPKR } from '@/src/lib/utils';
+import { copyTextSafe, formatKarachiDay, formatPKR } from '@/src/lib/utils';
 import { Button, Card, Input, Label, StatusText } from '@/src/components/ui/primitives';
 
 export const ReferInviteView: React.FC = () => {
@@ -14,9 +14,10 @@ export const ReferInviteView: React.FC = () => {
   const [imgFailed, setImgFailed] = useState(false);
 
   const referralCode = profile?.referralCode || 'FEM-MEMBER-0000';
-  const inviteLink = `https://freeearnmoney.app/register?ref=${encodeURIComponent(referralCode)}`;
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moneymizaaj.app';
+  const inviteLink = `${origin}/?ref=${encodeURIComponent(referralCode)}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Join Free Earn Money with my referral code ${referralCode}: ${inviteLink}`,
+    `Join Money Mizaaj with my referral code ${referralCode}: ${inviteLink}`,
   )}`;
 
   useEffect(() => {
@@ -42,13 +43,13 @@ export const ReferInviteView: React.FC = () => {
   }, [inviteLink]);
 
   const handleCopy = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextSafe(text);
+    if (ok) {
       setCopiedMsg(true);
       toast.success(`${label} copied to clipboard.`);
       setTimeout(() => setCopiedMsg(false), 2400);
-    } catch {
-      toast.error('Clipboard permission denied. Please select and copy manually.');
+    } else {
+      toast.error('Copy blocked by browser. Please select and copy manually.');
     }
   };
 
@@ -56,8 +57,8 @@ export const ReferInviteView: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Hero 3D Gift Banner — Faithful to /design/Refer___Invite__Desktop_.html */}
-      <section className="rounded-2xl bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue p-5 sm:p-8 text-white shadow-2xl shadow-royal-blue/20 grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
+      {/* Hero 3D Gift Banner */}
+      <section className="lg-hero-glass lg-glow-border rounded-2xl bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue p-5 sm:p-8 text-white grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
         <div className="lg:col-span-8 flex flex-col gap-4">
           <span className="inline-flex w-fit items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-admin-navy/50 border border-white/30 font-label text-label-sm">
             Official Referral Program
@@ -108,7 +109,7 @@ export const ReferInviteView: React.FC = () => {
 
       {/* Stats Row */}
       <section aria-label="Referral Statistics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card className="p-6 flex flex-col gap-1">
+        <Card data-tilt="true" className="p-6 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Total Invited Users
           </span>
@@ -119,7 +120,7 @@ export const ReferInviteView: React.FC = () => {
             Database-backed count
           </span>
         </Card>
-        <Card className="p-6 flex flex-col gap-1">
+        <Card data-tilt="true" className="p-6 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Active Referrals
           </span>
@@ -130,7 +131,7 @@ export const ReferInviteView: React.FC = () => {
             Verified signups
           </span>
         </Card>
-        <Card className="p-6 flex flex-col gap-1">
+        <Card data-tilt="true" className="p-6 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Referral Earnings
           </span>
@@ -141,7 +142,7 @@ export const ReferInviteView: React.FC = () => {
             Referral program tracker
           </span>
         </Card>
-        <Card className="p-6 flex flex-col gap-1">
+        <Card data-tilt="true" className="p-6 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Pending Bonus
           </span>

@@ -18,8 +18,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.png', 'logo.png', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Free Earn Money',
-          short_name: 'FreeEarn',
+          name: 'Money Mizaaj',
+          short_name: 'Money Mizaaj',
           description: 'Financial rewards, wallet, plans, referrals, and admin dashboard.',
           theme_color: '#2563EB',
           background_color: '#0B1220',
