@@ -49,6 +49,7 @@ import {
   sanitizeFilename,
   sanitizeText,
 } from '@/src/lib/utils';
+import { isAdminPath, pathToRoute, routeToPath } from '@/src/lib/routes';
 import type {
   AdminAuditLogRecord,
   AdminRoute,
@@ -138,7 +139,7 @@ export interface AppContextValue {
     method: PaymentMethodRecord;
     amount: number;
     transactionId: string;
-    screenshotName?: string;
+    screenshotName: string;
   }) => Promise<boolean>;
   submitWithdrawal: (input: {
     method: PaymentMethodRecord;
@@ -217,10 +218,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isAdmin, setIsAdmin] = useState(false);
   const [admin2FAVerified, setAdmin2FAVerified] = useState(false);
   const [panelMode, setPanelMode] = useState<'user' | 'admin'>('user');
-  const [route, setRoute] = useState<UserRoute | AdminRoute>(() => {
+  const [route, setRouteState] = useState<UserRoute | AdminRoute>(() => {
     try {
-      const path = window.location.pathname.replace(/\/+$/, '') || '/';
-      const isAdm = path === '/admin' || path.startsWith('/admin/');
+      const fromUrl = pathToRoute(window.location.pathname);
+      if (fromUrl) return fromUrl;
+      const isAdm = isAdminPath(window.location.pathname);
       const saved = localStorage.getItem(isAdm ? 'fem_admin_route' : 'fem_user_route');
       if (saved && (isAdm ? saved.startsWith('admin-') : !saved.startsWith('admin-'))) {
         return saved as UserRoute | AdminRoute;
@@ -230,6 +232,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return 'dashboard';
     }
   });
+
+  const setRoute = useCallback((nextRoute: UserRoute | AdminRoute) => {
+    setRouteState(nextRoute);
+    try {
+      const nextPath = routeToPath(nextRoute);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({ route: nextRoute }, document.title, nextPath);
+      }
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const fromUrl = pathToRoute(window.location.pathname);
+      if (fromUrl) {
+        setRouteState(fromUrl);
+      } else {
+        setRouteState(isAdminPath(window.location.pathname) ? 'admin-dashboard' : 'dashboard');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('fem_sidebar') === 'collapsed';
@@ -802,7 +829,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
-      setRoute('dashboard');
+      const urlRoute = pathToRoute(window.location.pathname);
+      if (urlRoute && !urlRoute.startsWith('admin-')) {
+        setRouteState(urlRoute);
+      } else {
+        setRoute('dashboard');
+      }
       window.scrollTo({ top: 0, behavior: 'auto' });
       toast.success('Welcome back to Money Mizaaj.');
     } catch (err) {
@@ -855,7 +887,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         mobileNumber: cleanMobile,
         referralCode: input.referralCode ? sanitizeText(input.referralCode, 32) : undefined,
       });
-      setRoute('dashboard');
+      const urlRoute = pathToRoute(window.location.pathname);
+      if (urlRoute && !urlRoute.startsWith('admin-')) {
+        setRouteState(urlRoute);
+      } else {
+        setRoute('dashboard');
+      }
       window.scrollTo({ top: 0, behavior: 'auto' });
       toast.success('Account created! Rs. 50.00 signup bonus credited.');
     } catch (err) {
@@ -994,6 +1031,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('Enter a valid Transaction ID (at least 4 alphanumeric characters).');
       return false;
     }
+    const cleanScreenshot = sanitizeText(screenshotName || '', 120);
+    if (cleanScreenshot.length < 3) {
+      toast.error('Please upload your payment screenshot before submitting.');
+      return false;
+    }
     const minDep = Math.max(
       1,
       method.minAmount > 0 ? method.minAmount : settings.minDeposit || 1,
@@ -1039,7 +1081,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       methodLabel: method.label,
       amount: Number(amount.toFixed(2)),
       transactionId: cleanTx,
-      screenshotName: (screenshotName || '').slice(0, 120),
+      screenshotName: cleanScreenshot,
       receivingAccount: `${method.accountTitle} (${method.accountNumber})`.slice(0, 120),
       status: 'pending',
       adminNote: '',

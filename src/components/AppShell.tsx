@@ -98,7 +98,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Desktop Collapsible Glass Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/68 dark:bg-dark-surface-container-low/68 backdrop-blur-2xl border-r border-white/60 dark:border-dark-outline-variant/60 flex-col justify-between p-4 transition-all duration-300 ease-out sticky top-0 h-screen overflow-y-auto shadow-[1px_0_24px_rgba(37,99,235,0.06)]',
+          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/96 dark:bg-dark-surface-container-low/96 border-r border-light-outline-variant/60 dark:border-dark-outline-variant/70 flex-col justify-between p-4 transition-all duration-300 ease-out sticky top-0 h-screen overflow-y-auto shadow-[1px_0_24px_rgba(37,99,235,0.06)]',
           sidebarCollapsed ? 'w-20' : 'w-64',
         )}
       >
@@ -187,7 +187,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 lg:hidden bg-admin-navy/55 backdrop-blur-md"
+            className="fixed inset-0 z-50 lg:hidden bg-admin-navy/65"
             onClick={() => setMobileDrawer(false)}
           >
             <motion.aside
@@ -195,7 +195,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              className="w-72 max-w-[85vw] h-full bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 backdrop-blur-2xl border-r border-white/40 dark:border-dark-outline-variant p-5 flex flex-col justify-between overflow-y-auto shadow-2xl"
+              className="w-72 max-w-[85vw] h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col justify-between overflow-y-auto shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="space-y-5">
@@ -259,7 +259,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0 overflow-x-clip">
-        <header className="sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 bg-light-surface/65 dark:bg-dark-surface/65 backdrop-blur-2xl border-b border-white/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_4px_20px_-8px_rgba(37,99,235,0.10)]">
+        <header className="sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 bg-light-surface/97 dark:bg-dark-surface/97 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/70 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_4px_20px_-8px_rgba(37,99,235,0.10)]">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -357,7 +357,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Fixed Floating Liquid Glass Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 px-2 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest/78 dark:bg-dark-surface-container-low/80 backdrop-blur-2xl border-t border-white/60 dark:border-sky-blue/20 grid grid-cols-5 shadow-[0_-8px_28px_-12px_rgba(37,99,235,0.16)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 px-2 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest/97 dark:bg-dark-surface-container-low/97 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/70 grid grid-cols-5 shadow-[0_-8px_28px_-12px_rgba(37,99,235,0.16)]"
       >
         {MOBILE_TABS.map(({ key, label, icon: Icon }) => {
           const active = activeRoute === key;

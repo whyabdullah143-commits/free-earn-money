@@ -485,6 +485,7 @@ service cloud.firestore {
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(depositId) && isValidDeposit(incoming())
         && incoming().userId == request.auth.uid
+        && ('screenshotName' in incoming()) && isStr(incoming().screenshotName, 3, 120)
         && incoming().status == 'pending'
         && incoming().isDemo == true
         && incoming().createdAt == request.time

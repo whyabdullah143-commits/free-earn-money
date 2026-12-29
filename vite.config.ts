@@ -96,13 +96,44 @@ export default defineConfig(() => {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
 
-          // GitHub Pages SPA support: serve /admin and unknown routes cleanly
+          // GitHub Pages SPA support: emit real index.html files for every user & admin route
           const indexHtmlPath = path.resolve(distDir, 'index.html');
           if (fs.existsSync(indexHtmlPath)) {
             fs.copyFileSync(indexHtmlPath, path.resolve(distDir, '404.html'));
-            const adminDir = path.resolve(distDir, 'admin');
-            fs.mkdirSync(adminDir, {recursive: true});
-            fs.copyFileSync(indexHtmlPath, path.resolve(adminDir, 'index.html'));
+            const spaRoutes = [
+              'dashboard',
+              'plans',
+              'deposit',
+              'withdrawal',
+              'wallet',
+              'transactions',
+              'refer',
+              'profile',
+              'help',
+              'notifications',
+              'terms',
+              'privacy',
+              'admin',
+              'admin/dashboard',
+              'admin/users',
+              'admin/deposits',
+              'admin/withdrawals',
+              'admin/plans',
+              'admin/transactions',
+              'admin/referrals',
+              'admin/earnings',
+              'admin/tickets',
+              'admin/notifications',
+              'admin/announcements',
+              'admin/settings',
+              'admin/audit',
+              'admin/backup',
+            ];
+            for (const routeDirName of spaRoutes) {
+              const targetDir = path.resolve(distDir, routeDirName);
+              fs.mkdirSync(targetDir, {recursive: true});
+              fs.copyFileSync(indexHtmlPath, path.resolve(targetDir, 'index.html'));
+            }
           }
           const cnamePath = path.resolve(configDir, 'CNAME');
           if (fs.existsSync(distDir) && fs.existsSync(cnamePath)) {

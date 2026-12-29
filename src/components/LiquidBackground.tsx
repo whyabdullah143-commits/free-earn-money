@@ -43,36 +43,36 @@ export const LiquidBackground: React.FC = () => {
       <div className="absolute inset-0 lg-bg-mesh transition-colors duration-500" />
 
       {/* Subtle scroll-parallax liquid layer */}
-      <div ref={parallaxRef} className="absolute -inset-12 will-change-transform">
+      <div ref={parallaxRef} className="absolute -inset-12">
         {/* Morphing liquid blob top-left */}
         <div
-          className="lg-blob-a absolute -top-24 -left-20 w-[38vw] min-w-[260px] max-w-[520px] aspect-square opacity-45 dark:opacity-35 blur-3xl"
+          className="lg-blob-a absolute -top-24 -left-20 w-[38vw] min-w-[260px] max-w-[520px] aspect-square opacity-45 dark:opacity-35"
           style={{
             background:
-              'radial-gradient(circle at 35% 35%, rgba(96,165,250,0.48), rgba(37,99,235,0.20) 58%, transparent 78%)',
+              'radial-gradient(circle at 35% 35%, rgba(96,165,250,0.42), rgba(37,99,235,0.16) 52%, transparent 74%)',
           }}
         />
         {/* Morphing liquid blob bottom-right */}
         <div
-          className="lg-blob-b absolute -bottom-28 -right-24 w-[42vw] min-w-[280px] max-w-[560px] aspect-square opacity-40 dark:opacity-30 blur-3xl"
+          className="lg-blob-b absolute -bottom-28 -right-24 w-[42vw] min-w-[280px] max-w-[560px] aspect-square opacity-40 dark:opacity-30"
           style={{
             background:
-              'radial-gradient(circle at 60% 60%, rgba(56,189,248,0.42), rgba(29,78,216,0.20) 58%, transparent 78%)',
+              'radial-gradient(circle at 60% 60%, rgba(56,189,248,0.38), rgba(29,78,216,0.16) 52%, transparent 74%)',
           }}
         />
 
         {/* Soft translucent gradient wave ribbon */}
         <div
-          className="lg-wave-band absolute top-[34%] -left-[10%] w-[120%] h-40 opacity-25 dark:opacity-15 blur-2xl"
+          className="lg-wave-band absolute top-[34%] -left-[10%] w-[120%] h-40 opacity-20 dark:opacity-12"
           style={{
             background:
-              'linear-gradient(90deg, transparent 0%, rgba(96,165,250,0.32) 32%, rgba(255,255,255,0.28) 52%, rgba(37,99,235,0.26) 72%, transparent 100%)',
+              'linear-gradient(90deg, transparent 0%, rgba(96,165,250,0.28) 32%, rgba(255,255,255,0.22) 52%, rgba(37,99,235,0.22) 72%, transparent 100%)',
           }}
         />
 
         {/* Minimal floating 3D glass rings */}
-        <div className="hidden md:block lg-blob-b absolute top-[18%] right-[12%] w-32 h-32 rounded-full border border-royal-blue/15 dark:border-sky-blue/20 bg-white/10 dark:bg-sky-blue/5 backdrop-blur-sm shadow-lg shadow-royal-blue/5" />
-        <div className="hidden md:block lg-blob-a absolute bottom-[22%] left-[10%] w-24 h-24 rounded-full border border-royal-blue/12 dark:border-sky-blue/15 bg-white/10 dark:bg-royal-blue/5 backdrop-blur-sm" />
+        <div className="hidden md:block lg-blob-b absolute top-[18%] right-[12%] w-32 h-32 rounded-full border border-royal-blue/15 dark:border-sky-blue/20 bg-white/10 dark:bg-sky-blue/5 shadow-lg shadow-royal-blue/5" />
+        <div className="hidden md:block lg-blob-a absolute bottom-[22%] left-[10%] w-24 h-24 rounded-full border border-royal-blue/12 dark:border-sky-blue/15 bg-white/10 dark:bg-royal-blue/5" />
 
         {/* Subtle ambient particles */}
         <span className="lg-particle absolute top-[22%] left-[28%] w-2 h-2 rounded-full bg-royal-blue/30 dark:bg-sky-blue/40" />

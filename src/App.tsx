@@ -8,6 +8,7 @@ import { AppShell } from '@/src/components/AppShell';
 import { GlobalTouchEffects } from '@/src/components/GlobalTouchEffects';
 import { LiquidBackground } from '@/src/components/LiquidBackground';
 import { Skeleton } from '@/src/components/ui/primitives';
+import { isAdminPath } from '@/src/lib/routes';
 
 // Route-level code splitting so 1,000+ concurrent users only download what they need
 const AuthView = lazy(() => import('@/src/components/AuthView').then((m) => ({ default: m.AuthView })));
@@ -25,11 +26,6 @@ const ProfileSettingsView = lazy(() => import('@/src/components/UserViews').then
 const TransactionsView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.TransactionsView })));
 const WalletView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.WalletView })));
 const WithdrawalView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.WithdrawalView })));
-
-function isAdminPath(pathname: string): boolean {
-  const clean = pathname.replace(/\/+$/, '') || '/';
-  return clean === '/admin' || clean.startsWith('/admin/');
-}
 
 const ADMIN_SESSION_KEY = 'fem_admin_session_uid';
 
@@ -115,9 +111,8 @@ const AppContent: React.FC = () => {
       // ignore
     }
     setAdminSessionUid(null);
-    window.history.pushState({}, document.title, '/');
-    setPathname('/');
     setRoute('dashboard');
+    setPathname('/');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -203,10 +198,10 @@ const AppContent: React.FC = () => {
         <AnimatePresence mode="wait">
           <motion.div
             key={route}
-            initial={{ opacity: 0, y: 12, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.992 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
           >
             {renderUserView()}
           </motion.div>

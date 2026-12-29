@@ -659,7 +659,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 lg:hidden bg-slate-950/70 backdrop-blur-sm flex"
+            className="fixed inset-0 z-50 lg:hidden bg-slate-950/75 flex"
             onClick={() => setSidebarOpen(false)}
           >
             <motion.aside
@@ -755,7 +755,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
       </AnimatePresence>
 
       <div className="flex-1 min-w-0 flex flex-col overflow-x-clip">
-        <header className="sticky top-0 z-20 px-3 sm:px-6 py-3 sm:py-4 bg-light-surface/90 dark:bg-dark-surface/90 backdrop-blur-xl border-b border-light-outline-variant/60 dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <header className="sticky top-0 z-20 px-3 sm:px-6 py-3 sm:py-4 bg-light-surface/98 dark:bg-dark-surface/98 border-b border-light-outline-variant/70 dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -789,10 +789,10 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeRoute}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
               className="space-y-5 sm:space-y-6"
             >
               {/* ─── DASHBOARD ────────────────────────────────────────────── */}
@@ -966,7 +966,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
 
               {/* ─── USERS ────────────────────────────────────────────────── */}
               {activeRoute === 'admin-users' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto space-y-4">
+                <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                       <h2 className="font-headline text-title-md">
@@ -997,7 +997,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       </Select>
                     </div>
                   </div>
-                  <table className="w-full min-w-[780px] text-left border-collapse">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[780px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">User</th>
@@ -1082,13 +1083,14 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar page={userPage} totalItems={filteredUsers.length} onChange={setUserPage} />
                 </Card>
               )}
 
               {/* ─── DEPOSITS ─────────────────────────────────────────────── */}
               {activeRoute === 'admin-deposits' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto space-y-4">
+                <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                       <h2 className="font-headline text-title-md">
@@ -1124,7 +1126,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       </Button>
                     </div>
                   </div>
-                  <table className="w-full min-w-[700px] text-left border-collapse">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[700px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">User / Date</th>
@@ -1209,13 +1212,14 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar page={depPage} totalItems={filteredDeposits.length} onChange={setDepPage} />
                 </Card>
               )}
 
               {/* ─── WITHDRAWALS ──────────────────────────────────────────── */}
               {activeRoute === 'admin-withdrawals' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto space-y-4">
+                <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                       <h2 className="font-headline text-title-md">
@@ -1251,7 +1255,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       </Button>
                     </div>
                   </div>
-                  <table className="w-full min-w-[700px] text-left border-collapse">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[700px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">User / Masked Account</th>
@@ -1337,6 +1342,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar page={wdPage} totalItems={filteredWithdrawals.length} onChange={setWdPage} />
                 </Card>
               )}
@@ -1404,7 +1410,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
 
               {/* ─── TRANSACTIONS ─────────────────────────────────────────── */}
               {activeRoute === 'admin-transactions' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto space-y-4">
+                <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <h2 className="font-headline text-title-md">
                       All Transactions ({filteredTransactions.length})
@@ -1432,7 +1438,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       </Select>
                     </div>
                   </div>
-                  <table className="w-full min-w-[560px] text-left border-collapse text-sm">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">Date</th>
@@ -1464,14 +1471,16 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar page={txPage} totalItems={filteredTransactions.length} onChange={setTxPage} />
                 </Card>
               )}
 
               {/* ─── REFERRALS ────────────────────────────────────────────── */}
               {activeRoute === 'admin-referrals' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-left border-collapse text-sm">
+                <Card className="p-4 sm:p-6 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">Code</th>
@@ -1511,13 +1520,15 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </Card>
               )}
 
               {/* ─── EARNINGS ─────────────────────────────────────────────── */}
               {activeRoute === 'admin-earnings' && (
-                <Card className="p-4 sm:p-6 overflow-x-auto">
-                  <table className="w-full min-w-[460px] text-left border-collapse text-sm">
+                <Card className="p-4 sm:p-6 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[460px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">Date</th>
@@ -1545,6 +1556,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </Card>
               )}
 
@@ -1909,7 +1921,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
 
               {/* ─── AUDIT LOGS ───────────────────────────────────────────── */}
               {activeRoute === 'admin-audit' && (
-                <Card className="p-4 sm:p-6 space-y-4 overflow-x-auto">
+                <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <h3 className="font-headline text-headline-sm">Immutable Admin Audit Logs</h3>
                     <div className="relative w-full sm:w-64">
@@ -1922,7 +1934,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       />
                     </div>
                   </div>
-                  <table className="w-full min-w-[580px] text-left border-collapse text-sm">
+                  <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[580px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
                         <th className="py-3 pr-4">Time</th>
@@ -1954,6 +1967,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                       )}
                     </tbody>
                   </table>
+                  </div>
                   <PaginationBar page={auditPage} totalItems={filteredAuditLogs.length} onChange={setAuditPage} />
                   {adminSupportSessions.length > 0 && (
                     <div className="pt-4 border-t border-light-outline-variant/60">

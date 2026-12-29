@@ -473,22 +473,18 @@ html {
 
 .lg-blob-a {
   animation: lgBlobFloatA 16s ease-in-out infinite;
-  will-change: transform;
 }
 
 .lg-blob-b {
   animation: lgBlobFloatB 20s ease-in-out infinite;
-  will-change: transform;
 }
 
 .lg-wave-band {
   animation: lgWaveDrift 18s ease-in-out infinite;
-  will-change: transform;
 }
 
 .lg-particle {
   animation: lgParticleDrift 10s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 /* Liquid Glass Elevated Card with Top Specular Bevel & Dynamic Hover Sheen */
@@ -545,9 +541,7 @@ html {
 
 /* Pointer-Tracked 3D Tilt & Specular Light Reflection */
 [data-tilt='true'] {
-  transform-style: preserve-3d;
-  will-change: transform;
-  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(0);
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 

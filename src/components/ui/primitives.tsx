@@ -12,9 +12,9 @@ const buttonVariants = cva(
         primary:
           'lg-btn-shine lg-magnetic classic-3d-btn bg-gradient-to-br from-light-primary to-royal-blue dark:from-royal-blue dark:to-blue-500 text-white hover:brightness-110',
         secondary:
-          'lg-btn-shine classic-3d-btn-secondary bg-light-surface-container/88 dark:bg-dark-surface-container/88 backdrop-blur-md text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/75 dark:border-dark-outline-variant/85 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
+          'lg-btn-shine classic-3d-btn-secondary bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/85 dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
         outline:
-          'lg-btn-shine classic-3d-btn-secondary border border-light-outline-variant dark:border-dark-outline-variant bg-white/30 dark:bg-white/5 backdrop-blur-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80',
+          'lg-btn-shine classic-3d-btn-secondary border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/90 dark:hover:bg-dark-surface-container',
         ghost:
           'bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:text-light-on-surface dark:hover:text-dark-on-surface',
         danger:
@@ -48,7 +48,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        'lg-glass-card classic-3d-surface rounded-2xl bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/78 backdrop-blur-xl border border-light-outline-variant/65 dark:border-dark-outline-variant/70',
+        'lg-glass-card classic-3d-surface rounded-2xl bg-light-surface-container-lowest/96 dark:bg-dark-surface-container-low/95 border border-light-outline-variant/70 dark:border-dark-outline-variant/75 text-light-on-surface dark:text-dark-on-surface',
         className,
       )}
       {...props}
@@ -123,7 +123,7 @@ export function StatusText({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-label capitalize whitespace-nowrap border border-current/10 backdrop-blur-sm',
+        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-label capitalize whitespace-nowrap border border-current/10',
         tone,
         className,
       )}
@@ -177,17 +177,17 @@ export function Dialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/55 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/65 p-4"
           role="dialog"
           aria-modal="true"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            className="lg-glass-card w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 backdrop-blur-2xl border border-white/40 dark:border-sky-blue/25 p-6 shadow-2xl"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 shadow-2xl text-light-on-surface dark:text-dark-on-surface"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">

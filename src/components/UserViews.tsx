@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Area,
@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   Sun,
   Upload,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
@@ -620,49 +621,152 @@ export const PlansView: React.FC = () => {
   );
 };
 
+function buildQuickAmounts(minAmount: number, maxAmount: number): number[] {
+  const min = Math.max(1, Math.round(minAmount));
+  const max = Math.max(min, Math.round(maxAmount));
+  if (min === max) return [min];
+
+  const candidateSets = [
+    [min, min * 5, min * 10, min * 50],
+    [min, min * 2, min * 5, min * 10],
+    [min, min * 2, min * 3, min * 4],
+  ];
+
+  let picks: number[] = [];
+  for (const set of candidateSets) {
+    const valid = Array.from(new Set(set.filter((v) => v >= min && v <= max))).sort((a, b) => a - b);
+    if (valid.length >= 4) {
+      picks = valid.slice(0, 4);
+      break;
+    }
+    if (valid.length > picks.length) {
+      picks = valid;
+    }
+  }
+
+  if (picks.length < 4 && !picks.includes(max)) {
+    picks = Array.from(new Set([...picks, max])).sort((a, b) => a - b).slice(0, 4);
+  }
+  return picks;
+}
+
+const ALLOWED_PROOF_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+
 // ─── 4. Deposit View ──────────────────────────────────────────────────────────
 export const DepositView: React.FC = () => {
   const { paymentMethods, deposits, settings, submitDeposit } = useApp();
   const depMethods = paymentMethods.filter((m) => m.kind === 'deposit' && m.enabled);
   const [selectedId, setSelectedId] = useState(depMethods[0]?.id || '');
-  const [amount, setAmount] = useState('100');
-  const [txId, setTxId] = useState('');
-  const [screenshotName, setScreenshotName] = useState('');
-  const [busy, setBusy] = useState(false);
-
   const selectedMethod = depMethods.find((m) => m.id === selectedId) || depMethods[0];
   const effectiveMinDep = Math.max(
     1,
     selectedMethod && selectedMethod.minAmount > 0 ? selectedMethod.minAmount : settings.minDeposit || 1,
   );
-  const effectiveMaxDep =
-    selectedMethod && selectedMethod.maxAmount > 0 ? selectedMethod.maxAmount : 10000000;
+  const effectiveMaxDep = Math.max(
+    effectiveMinDep,
+    selectedMethod && selectedMethod.maxAmount > 0 ? selectedMethod.maxAmount : 10000000,
+  );
+  const [amount, setAmount] = useState(() => String(effectiveMinDep));
+  const [txId, setTxId] = useState('');
+  const [screenshotName, setScreenshotName] = useState('');
+  const [screenshotPreview, setScreenshotPreview] = useState('');
+  const [screenshotError, setScreenshotError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const prevMinRef = useRef<number>(effectiveMinDep);
+  const prevMethodRef = useRef<string>(selectedMethod?.id || '');
+
+  const quickAmounts = useMemo(
+    () => buildQuickAmounts(effectiveMinDep, effectiveMaxDep),
+    [effectiveMinDep, effectiveMaxDep],
+  );
+
   useEffect(() => {
     if (depMethods.length > 0 && !depMethods.some((m) => m.id === selectedId)) {
       setSelectedId(depMethods[0].id);
     }
   }, [depMethods, selectedId]);
+
   useEffect(() => {
+    const methodId = selectedMethod?.id || '';
+    const methodChanged = prevMethodRef.current !== methodId;
+    const minChanged = prevMinRef.current !== effectiveMinDep;
     const n = Number(amount);
-    if (!Number.isFinite(n) || n < effectiveMinDep || n > effectiveMaxDep) {
+    if (
+      methodChanged ||
+      minChanged ||
+      !Number.isFinite(n) ||
+      n < effectiveMinDep ||
+      n > effectiveMaxDep
+    ) {
       setAmount(String(effectiveMinDep));
     }
-  }, [effectiveMinDep, effectiveMaxDep]);
+    prevMethodRef.current = methodId;
+    prevMinRef.current = effectiveMinDep;
+  }, [effectiveMinDep, effectiveMaxDep, selectedMethod?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    };
+  }, [screenshotPreview]);
+
+  const clearScreenshot = () => {
+    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    setScreenshotPreview('');
+    setScreenshotName('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      clearScreenshot();
+      return;
+    }
+    if (!ALLOWED_PROOF_TYPES.includes(file.type)) {
+      clearScreenshot();
+      const msg = 'Only PNG, JPG, or WebP screenshot images are allowed.';
+      setScreenshotError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_PROOF_BYTES) {
+      clearScreenshot();
+      const msg = 'Screenshot file size must be between 1 KB and 10 MB.';
+      setScreenshotError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    setScreenshotName(file.name.trim().slice(0, 120));
+    setScreenshotPreview(URL.createObjectURL(file));
+    setScreenshotError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMethod) return;
+    if (!screenshotName.trim()) {
+      const msg = 'Payment screenshot upload is required before submitting.';
+      setScreenshotError(msg);
+      toast.error(msg);
+      return;
+    }
     setBusy(true);
     try {
       const ok = await submitDeposit({
         method: selectedMethod,
         amount: Number(amount),
         transactionId: txId,
-        screenshotName,
+        screenshotName: screenshotName.trim(),
       });
       if (ok) {
         setTxId('');
-        setScreenshotName('');
+        clearScreenshot();
+        setScreenshotError('');
+        setAmount(String(effectiveMinDep));
       }
     } finally {
       setBusy(false);
@@ -674,7 +778,7 @@ export const DepositView: React.FC = () => {
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 flex items-start gap-3 text-sm text-light-on-secondary-container dark:text-blue-100">
         <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5 text-royal-blue dark:text-sky-blue" />
         <p>
-          <strong>Manual Verification:</strong> Select a payment method, enter your unique Transaction ID, and submit your request. Limits ({selectedMethod?.label || 'Deposit'}): <strong>{formatPKR(effectiveMinDep)} – {formatPKR(effectiveMaxDep)}</strong>. Balances update once verified by Admin.
+          <strong>Manual Verification:</strong> Select a payment method, enter your unique Transaction ID, upload your payment screenshot, and submit your request. Limits ({selectedMethod?.label || 'Deposit'}): <strong>{formatPKR(effectiveMinDep)} – {formatPKR(effectiveMaxDep)}</strong>. Balances update once verified by Admin.
         </p>
       </div>
 
@@ -755,26 +859,28 @@ export const DepositView: React.FC = () => {
                 max={effectiveMaxDep}
                 step="1"
                 required
+                placeholder={String(effectiveMinDep)}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
               <div className="flex flex-wrap gap-2 pt-1">
-                {Array.from(
-                  new Set(
-                    [effectiveMinDep, 500, 1000, 5000].filter(
-                      (v) => v >= effectiveMinDep && v <= effectiveMaxDep,
-                    ),
-                  ),
-                ).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setAmount(String(v))}
-                    className="px-3 py-1 rounded-md text-xs font-label bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high cursor-pointer"
-                  >
-                    Rs. {v}
-                  </button>
-                ))}
+                {quickAmounts.map((v) => {
+                  const isActive = Number(amount) === v;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setAmount(String(v))}
+                      className={`px-3 py-1 rounded-md text-xs font-label border transition-colors cursor-pointer ${
+                        isActive
+                          ? 'border-royal-blue bg-light-secondary-container/80 text-light-primary dark:bg-dark-secondary-container/80 dark:text-sky-blue'
+                          : 'border-transparent bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high'
+                      }`}
+                    >
+                      Rs. {v.toLocaleString('en-PK')}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -790,23 +896,63 @@ export const DepositView: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="dep-file">Payment Screenshot (Optional Reference)</Label>
-              <label
-                htmlFor="dep-file"
-                className="flex items-center gap-3 rounded-md border border-dashed border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 text-sm cursor-pointer hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container"
+              <Label htmlFor="dep-file">
+                Payment Screenshot (Required) <span className="text-light-error dark:text-red-400">*</span>
+              </Label>
+              <div
+                className={`flex items-center justify-between gap-2 rounded-md border border-dashed px-4 py-3 text-sm transition-colors ${
+                  screenshotError
+                    ? 'border-light-error dark:border-red-400 bg-red-50/40 dark:bg-red-950/20'
+                    : screenshotName
+                    ? 'border-royal-blue bg-light-secondary-container/30 dark:bg-dark-secondary-container/30'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container'
+                }`}
               >
-                <Upload className="w-4 h-4 text-royal-blue" />
-                <span className="truncate">
-                  {screenshotName || 'Attach screenshot reference file'}
-                </span>
-              </label>
+                <label
+                  htmlFor="dep-file"
+                  className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                >
+                  {screenshotPreview ? (
+                    <img
+                      src={screenshotPreview}
+                      alt="Payment screenshot preview"
+                      className="w-10 h-10 rounded object-cover border border-light-outline-variant/60 dark:border-dark-outline-variant shrink-0"
+                    />
+                  ) : (
+                    <Upload className="w-4 h-4 text-royal-blue shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {screenshotName || 'Upload payment screenshot (PNG, JPG, WebP)'}
+                  </span>
+                </label>
+                {screenshotName && (
+                  <button
+                    type="button"
+                    aria-label="Remove payment screenshot"
+                    onClick={clearScreenshot}
+                    className="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-slate-700 text-light-on-surface-variant cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
               <input
+                ref={fileInputRef}
                 id="dep-file"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 className="sr-only"
-                onChange={(e) => setScreenshotName(e.target.files?.[0]?.name || '')}
+                onChange={handleFileChange}
               />
+              {screenshotError ? (
+                <p className="text-xs text-light-error dark:text-red-400 font-medium">{screenshotError}</p>
+              ) : (
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {screenshotName
+                    ? 'Screenshot attached. Ready to submit.'
+                    : 'Screenshot upload is mandatory to submit your deposit request.'}
+                </p>
+              )}
             </div>
 
             <Button type="submit" disabled={busy || !selectedMethod} className="w-full" size="lg">
@@ -1474,7 +1620,7 @@ export const HelpCenterView: React.FC = () => {
           </div>
           <div className="space-y-2">
             {filteredFaqs.map((f, idx) => (
-              <div key={f.q} className="rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant overflow-hidden bg-light-surface-container-lowest/40 dark:bg-dark-surface-container/30 backdrop-blur-sm">
+              <div key={f.q} className="rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant overflow-hidden bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/90">
                 <button
                   type="button"
                   onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
