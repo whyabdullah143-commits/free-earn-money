@@ -15,7 +15,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.png', 'logo.png', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon.ico', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon.png', 'logo.png', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Money Mizaaj',
@@ -52,6 +52,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
+          navigateFallback: '/index.html',
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -93,6 +94,22 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+
+          // GitHub Pages SPA support: serve /admin and unknown routes cleanly
+          const indexHtmlPath = path.resolve(distDir, 'index.html');
+          if (fs.existsSync(indexHtmlPath)) {
+            fs.copyFileSync(indexHtmlPath, path.resolve(distDir, '404.html'));
+            const adminDir = path.resolve(distDir, 'admin');
+            fs.mkdirSync(adminDir, {recursive: true});
+            fs.copyFileSync(indexHtmlPath, path.resolve(adminDir, 'index.html'));
+          }
+          const cnamePath = path.resolve(configDir, 'CNAME');
+          if (fs.existsSync(distDir) && fs.existsSync(cnamePath)) {
+            fs.copyFileSync(cnamePath, path.resolve(distDir, 'CNAME'));
+          }
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.resolve(distDir, '.nojekyll'), '');
           }
         },
       },

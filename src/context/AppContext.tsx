@@ -306,7 +306,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? APP_LOGO_SRC
               : data.logoUrl;
           const upgradedFavicon =
-            !data.faviconUrl || data.faviconUrl === '/icon.svg' ? '/favicon.png' : data.faviconUrl;
+            !data.faviconUrl ||
+            data.faviconUrl === '/icon.svg' ||
+            data.faviconUrl.includes('free_earn_logo_')
+              ? '/favicon.png'
+              : data.faviconUrl;
           const upgradedSupportEmail =
             !data.supportEmail || data.supportEmail === 'support@freeearnmoney.app'
               ? 'support@moneymizaaj.app'
@@ -337,21 +341,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return unsub;
   }, []);
 
-  // Dynamically sync browser title and favicon with admin-configured settings
+  // Dynamically sync browser title and custom favicon with admin-configured settings
   useEffect(() => {
     if (settings.siteName) {
       document.title = `${settings.siteName} — Account & Rewards Platform`;
     }
     const safeFavicon = safeUrl(settings.faviconUrl);
-    if (safeFavicon) {
-      let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
-      if (!link) {
-        link = document.createElement('link');
-        link.rel = 'icon';
-        document.head.appendChild(link);
-      }
-      link.href = safeFavicon;
+    const isDefaultFavicon =
+      !safeFavicon ||
+      safeFavicon === '/favicon.png' ||
+      safeFavicon === '/favicon.ico' ||
+      safeFavicon.startsWith('/favicon.png?') ||
+      safeFavicon.startsWith('/favicon.ico?');
+
+    const existingOverride = document.querySelector<HTMLLinkElement>("link[data-custom-favicon='true']");
+    if (isDefaultFavicon) {
+      // Preserve the multi-size favicon.ico / PNG links from index.html
+      if (existingOverride) existingOverride.remove();
+      return;
     }
+
+    let link = existingOverride;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      link.dataset.customFavicon = 'true';
+      document.head.appendChild(link);
+    }
+    link.href = safeFavicon;
   }, [settings.siteName, settings.faviconUrl]);
 
   // Bootstrap user profile & Rs. 50 signup bonus wallet on first login (race-safe & atomic)
