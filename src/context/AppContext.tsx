@@ -42,12 +42,16 @@ import {
   DEFAULT_SETTINGS,
 } from '@/src/data/defaults';
 import {
+  DAY_MS,
   checkCooldown,
+  formatCountdown,
+  isSafeProofDataUrl,
   maskAccountNumber,
   safeId,
   safeUrl,
   sanitizeFilename,
   sanitizeText,
+  getNextClaimTimestamp,
 } from '@/src/lib/utils';
 import { isAdminPath, pathToRoute, routeToPath } from '@/src/lib/routes';
 import type {
@@ -55,6 +59,7 @@ import type {
   AdminRoute,
   AnnouncementRecord,
   BackupSnapshotRecord,
+  DepositProofRecord,
   DepositRecord,
   EarningRecord,
   NotificationRecord,
@@ -142,7 +147,10 @@ export interface AppContextValue {
     amount: number;
     transactionId: string;
     screenshotName: string;
+    screenshotDataUrl: string;
+    screenshotContentType: 'image/jpeg' | 'image/webp' | 'image/png';
   }) => Promise<boolean>;
+  getDepositProof: (depositId: string) => Promise<DepositProofRecord | null>;
   submitWithdrawal: (input: {
     method: PaymentMethodRecord;
     accountHolderName: string;
@@ -1021,6 +1029,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     amount,
     transactionId,
     screenshotName,
+    screenshotDataUrl,
+    screenshotContentType,
   }) => {
     if (!firebaseUser || !profile) return false;
     if (profile.status === 'blocked') {
@@ -1040,6 +1050,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanScreenshot = sanitizeText(screenshotName || '', 120);
     if (cleanScreenshot.length < 3) {
       toast.error('Please upload your payment screenshot before submitting.');
+      return false;
+    }
+    if (!isSafeProofDataUrl(screenshotDataUrl)) {
+      toast.error('Invalid or oversized screenshot image. Please upload a PNG, JPG, or WebP screenshot.');
       return false;
     }
     const minDep = Math.max(
@@ -1095,6 +1109,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'depositProofs', depId), {
+      userId: firebaseUser.uid,
+      screenshotName: cleanScreenshot,
+      contentType: screenshotContentType,
+      dataUrl: screenshotDataUrl,
+      createdAt: serverTimestamp(),
+    });
     batch.set(doc(db, 'transactions', txId), {
       userId: firebaseUser.uid,
       type: 'deposit',
@@ -1109,11 +1130,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     try {
       await batch.commit();
-      toast.success('Deposit request submitted for admin review.');
+      toast.success('Deposit request & screenshot submitted for admin review.');
       return true;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'deposits');
       return false;
+    }
+  };
+
+  const getDepositProof: AppContextValue['getDepositProof'] = async (depositId) => {
+    if (!firebaseUser || !depositId) return null;
+    try {
+      const snap = await getDoc(doc(db, 'depositProofs', depositId));
+      if (!snap.exists()) return null;
+      const data = snap.data() as Omit<DepositProofRecord, 'id'>;
+      if (!isSafeProofDataUrl(data.dataUrl)) return null;
+      return { id: snap.id, ...data };
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'not-found') return null;
+      handleFirestoreError(error, OperationType.GET, `depositProofs/${depositId}`);
+      return null;
     }
   };
 
@@ -1372,6 +1409,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('This plan has already expired.');
       return false;
     }
+    const waitSec = checkCooldown('claim_plan_earning', 3000);
+    if (waitSec > 0) {
+      toast.info(`Please wait ${waitSec}s before trying again.`);
+      return false;
+    }
+    const preNextAllowed = getNextClaimTimestamp(userPlan);
+    if (Date.now() < preNextAllowed) {
+      toast.info(`Next earning claim available in ${formatCountdown(preNextAllowed - Date.now())} (24-hour timer active).`);
+      return false;
+    }
 
     const earnId = safeId('ern');
     const ldgId = safeId('ldg');
@@ -1390,13 +1437,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (livePlan.status !== 'active') throw new Error('This plan has already expired.');
         const remaining = Math.max(0, livePlan.durationDays - livePlan.claimedDays);
         if (remaining <= 0) throw new Error('All daily claims have been completed.');
+
         const nowTx = new Date();
-        const nextClaimTx = new Date(livePlan.nextClaimDate);
-        const days =
-          nowTx >= nextClaimTx
-            ? Math.min(remaining, Math.max(1, Math.floor((nowTx.getTime() - nextClaimTx.getTime()) / 86400000) + 1))
-            : 1;
-        const amount = Number((days * livePlan.dailyEarning).toFixed(2));
+        const nextAllowedMs = getNextClaimTimestamp(livePlan);
+        if (nowTx.getTime() < nextAllowedMs) {
+          throw new Error(`COOLDOWN:Next earning claim available in ${formatCountdown(nextAllowedMs - nowTx.getTime())} (24-hour timer active).`);
+        }
+
+        // Strict rule: 1 claim per 24-hour cycle
+        const days = 1;
+        const amount = Number(livePlan.dailyEarning.toFixed(2));
         const nextDays = livePlan.claimedDays + days;
         const nextClaimedTotal = Number((livePlan.totalClaimedAmount + amount).toFixed(2));
         const isExpired = nextDays >= livePlan.durationDays;
@@ -1409,7 +1459,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         tx.update(upRef, {
           lastClaimDate: nowTx.toISOString(),
-          nextClaimDate: new Date(nowTx.getTime() + 86400000).toISOString(),
+          nextClaimDate: new Date(nowTx.getTime() + DAY_MS).toISOString(),
           claimedDays: nextDays,
           totalClaimedAmount: nextClaimedTotal,
           status: isExpired ? 'expired' : 'active',
@@ -1438,7 +1488,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           bucket: 'simulated',
           amount,
           balanceAfter: newAvail,
-          reason: `Daily claim (${days} day${days > 1 ? 's' : ''}) — ${livePlan.planName}`,
+          reason: `Daily claim (1 day) — ${livePlan.planName}`,
           evidenceRef: earnId,
           createdBy: firebaseUser.uid,
           createdAt: serverTimestamp(),
@@ -1446,7 +1496,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tx.set(doc(db, 'transactions', txId), {
           userId: firebaseUser.uid,
           type: 'earning',
-          title: `Daily Plan Claim (${days}d)`,
+          title: 'Daily Plan Claim (1d)',
           amount,
           direction: 'credit',
           status: 'completed',
@@ -1456,11 +1506,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           createdAt: serverTimestamp(),
         });
       });
-      toast.success(`Claimed Rs. ${claimedAmount.toFixed(2)} earnings (${claimedDaysCount} day).`);
+      toast.success(`Claimed Rs. ${claimedAmount.toFixed(2)} earnings (${claimedDaysCount} day). Next claim in 24 hours.`);
       return true;
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith('COOLDOWN:')) {
+        toast.info(error.message.replace('COOLDOWN:', ''));
+        return false;
+      }
       if (error instanceof Error && (error.message.includes('expired') || error.message.includes('claimed'))) {
         toast.info(error.message);
+        return false;
+      }
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'permission-denied') {
+        toast.info('You can only claim once every 24 hours. Please wait for the timer to finish.');
         return false;
       }
       handleFirestoreError(error, OperationType.WRITE, 'earnings');
@@ -2346,6 +2405,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         refreshVerificationStatus,
         logout,
         submitDeposit,
+        getDepositProof,
         submitWithdrawal,
         purchaseDemoPlan,
         claimPlanEarnings,

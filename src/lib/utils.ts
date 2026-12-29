@@ -57,6 +57,48 @@ export function formatKarachiDay(value?: string | Date | { toDate?: () => Date }
   }).format(date);
 }
 
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toEpochMs(value?: unknown): number {
+  if (!value) return 0;
+  if (typeof value === 'object' && value !== null && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+    const d = (value as { toDate: () => Date }).toDate();
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? 0 : value.getTime();
+  if (typeof value === 'string' || typeof value === 'number') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+  return 0;
+}
+
+export function getNextClaimTimestamp(plan: {
+  nextClaimDate?: string;
+  lastClaimDate?: string;
+  startDate?: string;
+  updatedAt?: unknown;
+}): number {
+  const nextClaimMs = toEpochMs(plan.nextClaimDate);
+  const lastClaimMs = toEpochMs(plan.lastClaimDate);
+  const updatedMs = toEpochMs(plan.updatedAt);
+  const startMs = toEpochMs(plan.startDate);
+  return Math.max(
+    nextClaimMs,
+    lastClaimMs ? lastClaimMs + DAY_MS : 0,
+    updatedMs ? updatedMs + DAY_MS : 0,
+    !lastClaimMs && startMs ? startMs + DAY_MS : 0,
+  );
+}
+
+export function formatCountdown(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return [hrs, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
 export function maskAccountNumber(accountNumber: string): string {
   const clean = accountNumber.replace(/\s+/g, '');
   if (clean.length <= 4) return '****';
@@ -137,6 +179,55 @@ export async function copyTextSafe(text: string): Promise<boolean> {
     return ok;
   } catch {
     return false;
+  }
+}
+
+const SAFE_PROOF_DATA_URL_RE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
+const MAX_PROOF_DATA_URL_LEN = 360000;
+
+export function isSafeProofDataUrl(url?: string): boolean {
+  if (!url || url.length < 32 || url.length > 400000) return false;
+  return SAFE_PROOF_DATA_URL_RE.test(url);
+}
+
+export async function compressScreenshotToDataUrl(
+  file: File,
+): Promise<{ contentType: 'image/jpeg'; dataUrl: string }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image file.'));
+      el.src = objectUrl;
+    });
+
+    const maxDims = [1080, 900, 720, 560];
+    const qualities = [0.78, 0.65, 0.52, 0.4];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Image processing is not supported in this browser.');
+
+    for (const maxDim of maxDims) {
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      for (const q of qualities) {
+        const dataUrl = canvas.toDataURL('image/jpeg', q);
+        if (dataUrl.length <= MAX_PROOF_DATA_URL_LEN && isSafeProofDataUrl(dataUrl)) {
+          return { contentType: 'image/jpeg', dataUrl };
+        }
+      }
+    }
+    throw new Error('Screenshot is too large even after compression. Please upload a clearer cropped screenshot.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
 }
 

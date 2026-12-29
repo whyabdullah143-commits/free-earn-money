@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Copy,
   Gift,
   Layers,
@@ -32,10 +33,13 @@ import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { DEFAULT_FAQS, PLAN_STARTER_SRC, WALLET_HERO_SRC } from '@/src/data/defaults';
 import {
+  compressScreenshotToDataUrl,
   copyTextSafe,
+  formatCountdown,
   formatKarachiDate,
   formatKarachiDay,
   formatPKR,
+  getNextClaimTimestamp,
   safeUrl,
 } from '@/src/lib/utils';
 import { AnimatedBalance } from '@/src/components/AnimatedCounter';
@@ -188,7 +192,11 @@ export const DashboardView: React.FC = () => {
               {activePlan ? 1 : 0}
             </p>
             <span className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {activePlan ? `Next claim: ${formatKarachiDay(activePlan.nextClaimDate)}` : 'No active plan'}
+              {activePlan
+                ? getNextClaimTimestamp(activePlan) > Date.now()
+                  ? `Next claim: ${formatKarachiDate(new Date(getNextClaimTimestamp(activePlan)))}`
+                  : 'Daily claim ready!'
+                : 'No active plan'}
             </span>
           </Card>
         </motion.div>
@@ -396,13 +404,25 @@ export const PlansView: React.FC = () => {
   const [confirmPlan, setConfirmPlan] = useState<typeof plans[0] | null>(null);
   const [flippedPlanId, setFlippedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const activeUserPlan = userPlans.find((u) => u.status === 'active');
+  const nextClaimMs = activeUserPlan ? getNextClaimTimestamp(activeUserPlan) : 0;
+  const remainingMs = Math.max(0, nextClaimMs - nowMs);
+  const canClaimNow = Boolean(activeUserPlan) && remainingMs === 0;
+
+  useEffect(() => {
+    if (!activeUserPlan || remainingMs <= 0) return;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeUserPlan?.id, nextClaimMs, remainingMs > 0]);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 text-sm text-light-on-secondary-container dark:text-blue-100">
-        <strong>Plan Rules:</strong> One active plan per account, no repeat purchase of the same plan, and your original plan terms remain permanently preserved for every active cycle.
+        <strong>Plan Rules:</strong> One active plan per account, no repeat purchase of the same plan, and earnings can be claimed once every <strong>24 hours</strong> with your original plan terms preserved.
       </div>
 
       {activeUserPlan && (
@@ -419,19 +439,31 @@ export const PlansView: React.FC = () => {
               </p>
             </div>
             <Button
-              className="w-full sm:w-auto justify-center"
-              disabled={busy}
+              className="w-full sm:w-auto justify-center font-mono tabular-nums"
+              variant={canClaimNow ? 'primary' : 'secondary'}
+              disabled={busy || !canClaimNow}
               onClick={async () => {
+                if (!canClaimNow) return;
                 setBusy(true);
                 try {
-                  await claimPlanEarnings(activeUserPlan);
+                  const ok = await claimPlanEarnings(activeUserPlan);
+                  if (ok) setNowMs(Date.now());
                 } finally {
                   setBusy(false);
                 }
               }}
             >
-              <Gift className="w-4 h-4" />
-              Daily Claim ({formatPKR(activeUserPlan.dailyEarning)})
+              {canClaimNow ? (
+                <>
+                  <Gift className="w-4 h-4" />
+                  Daily Claim ({formatPKR(activeUserPlan.dailyEarning)})
+                </>
+              ) : (
+                <>
+                  <Clock className="w-4 h-4" />
+                  Next Claim in {formatCountdown(remainingMs)}
+                </>
+              )}
             </Button>
           </div>
           <div className="w-full h-3 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden p-0.5">
@@ -442,10 +474,14 @@ export const PlansView: React.FC = () => {
               }}
             />
           </div>
-          <div className="flex flex-wrap gap-6 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span>Start: {formatKarachiDay(activeUserPlan.startDate)}</span>
             <span>End: {formatKarachiDay(activeUserPlan.endDate)}</span>
-            <span>Next Claim: {formatKarachiDay(activeUserPlan.nextClaimDate)}</span>
+            <span className={canClaimNow ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'font-mono'}>
+              {canClaimNow
+                ? 'Next Claim: Ready now!'
+                : `Next Claim: ${formatKarachiDate(new Date(nextClaimMs))} (${formatCountdown(remainingMs)})`}
+            </span>
           </div>
         </Card>
       )}
@@ -671,6 +707,9 @@ export const DepositView: React.FC = () => {
   const [txId, setTxId] = useState('');
   const [screenshotName, setScreenshotName] = useState('');
   const [screenshotPreview, setScreenshotPreview] = useState('');
+  const [screenshotDataUrl, setScreenshotDataUrl] = useState('');
+  const [screenshotContentType, setScreenshotContentType] = useState<'image/jpeg' | 'image/webp' | 'image/png'>('image/jpeg');
+  const [compressingProof, setCompressingProof] = useState(false);
   const [screenshotError, setScreenshotError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -716,10 +755,12 @@ export const DepositView: React.FC = () => {
     if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
     setScreenshotPreview('');
     setScreenshotName('');
+    setScreenshotDataUrl('');
+    setScreenshotContentType('image/jpeg');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) {
       clearScreenshot();
@@ -739,16 +780,33 @@ export const DepositView: React.FC = () => {
       toast.error(msg);
       return;
     }
-    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
-    setScreenshotName(file.name.trim().slice(0, 120));
-    setScreenshotPreview(URL.createObjectURL(file));
+    setCompressingProof(true);
     setScreenshotError('');
+    try {
+      const compressed = await compressScreenshotToDataUrl(file);
+      if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+      setScreenshotName(file.name.trim().slice(0, 120));
+      setScreenshotPreview(URL.createObjectURL(file));
+      setScreenshotDataUrl(compressed.dataUrl);
+      setScreenshotContentType(compressed.contentType);
+    } catch (err) {
+      clearScreenshot();
+      const msg = err instanceof Error ? err.message : 'Could not process the selected screenshot.';
+      setScreenshotError(msg);
+      toast.error(msg);
+    } finally {
+      setCompressingProof(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMethod) return;
-    if (!screenshotName.trim()) {
+    if (compressingProof) {
+      toast.info('Please wait while your screenshot finishes processing.');
+      return;
+    }
+    if (!screenshotName.trim() || !screenshotDataUrl) {
       const msg = 'Payment screenshot upload is required before submitting.';
       setScreenshotError(msg);
       toast.error(msg);
@@ -761,6 +819,8 @@ export const DepositView: React.FC = () => {
         amount: Number(amount),
         transactionId: txId,
         screenshotName: screenshotName.trim(),
+        screenshotDataUrl,
+        screenshotContentType,
       });
       if (ok) {
         setTxId('');
@@ -948,15 +1008,17 @@ export const DepositView: React.FC = () => {
                 <p className="text-xs text-light-error dark:text-red-400 font-medium">{screenshotError}</p>
               ) : (
                 <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {screenshotName
-                    ? 'Screenshot attached. Ready to submit.'
+                  {compressingProof
+                    ? 'Preparing screenshot for secure admin viewing...'
+                    : screenshotName && screenshotDataUrl
+                    ? 'Screenshot attached & ready for admin viewing.'
                     : 'Screenshot upload is mandatory to submit your deposit request.'}
                 </p>
               )}
             </div>
 
-            <Button type="submit" disabled={busy || !selectedMethod} className="w-full" size="lg">
-              {busy ? 'Submitting...' : 'Submit Deposit Request'}
+            <Button type="submit" disabled={busy || compressingProof || !selectedMethod} className="w-full" size="lg">
+              {compressingProof ? 'Processing screenshot...' : busy ? 'Submitting...' : 'Submit Deposit Request'}
             </Button>
           </form>
         </Card>

@@ -366,6 +366,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "accountHolderName", "accountNumber", "methodLabel", "createdAt"]
+    },
+    "DepositProof": {
+      "title": "DepositProof",
+      "description": "Compressed deposit payment screenshot fetched on-demand by Admin or uploader",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "screenshotName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "contentType": { "type": "string", "enum": ["image/jpeg", "image/webp", "image/png"] },
+        "dataUrl": { "type": "string", "minLength": 32, "maxLength": 400000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "screenshotName", "contentType", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -377,6 +390,7 @@
     "/planVersions/{versionId}": { "schema": { "$ref": "#/entities/PlanVersion" }, "description": "Archived plan term snapshots" },
     "/userPlans/{userPlanId}": { "schema": { "$ref": "#/entities/UserPlan" }, "description": "Purchased user plan records" },
     "/deposits/{depositId}": { "schema": { "$ref": "#/entities/Deposit" }, "description": "Deposit requests" },
+    "/depositProofs/{depositId}": { "schema": { "$ref": "#/entities/DepositProof" }, "description": "On-demand compressed deposit payment screenshots" },
     "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "Withdrawal requests" },
     "/withdrawalPayoutDetails/{withdrawalId}": { "schema": { "$ref": "#/entities/WithdrawalPayoutDetail" }, "description": "Admin-only full withdrawal payout account details" },
     "/earnings/{earningId}": { "schema": { "$ref": "#/entities/Earning" }, "description": "Claimed simulated daily earnings" },

@@ -142,6 +142,15 @@ export interface DepositRecord {
   updatedAt?: AppTimestamp;
 }
 
+export interface DepositProofRecord {
+  id: string;
+  userId: string;
+  screenshotName: string;
+  contentType: 'image/jpeg' | 'image/webp' | 'image/png';
+  dataUrl: string;
+  createdAt?: AppTimestamp;
+}
+
 export interface WithdrawalRecord {
   id: string;
   userId: string;

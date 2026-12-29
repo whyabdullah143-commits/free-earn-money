@@ -9,6 +9,8 @@ import {
   Copy,
   CreditCard,
   Database,
+  Download,
+  Eye,
   FileSearch,
   Gift,
   HelpCircle,
@@ -45,7 +47,14 @@ import {
 import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { APP_LOGO_SRC, PLAN_STARTER_SRC } from '@/src/data/defaults';
-import { copyTextSafe, formatKarachiDate, formatPKR, safeUrl } from '@/src/lib/utils';
+import {
+  copyTextSafe,
+  formatKarachiDate,
+  formatPKR,
+  isSafeProofDataUrl,
+  safeUrl,
+  sanitizeFilename,
+} from '@/src/lib/utils';
 import {
   Button,
   Card,
@@ -59,6 +68,8 @@ import {
 import type {
   AdminRoute,
   AppTimestamp,
+  DepositProofRecord,
+  DepositRecord,
   PaymentMethodRecord,
   PlanRecord,
   SupportTicketRecord,
@@ -173,6 +184,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     paymentMethods,
     settings,
     seedDefaultCatalog,
+    getDepositProof,
     reviewDeposit,
     reviewWithdrawal,
     toggleUserStatus,
@@ -230,6 +242,51 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   // Generic confirmation dialog
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  // Deposit screenshot viewer dialog
+  const [proofModal, setProofModal] = useState<{
+    deposit: DepositRecord;
+    loading: boolean;
+    proof: DepositProofRecord | null;
+    error: string;
+  } | null>(null);
+
+  const openProofModal = async (dep: DepositRecord) => {
+    setProofModal({ deposit: dep, loading: true, proof: null, error: '' });
+    try {
+      const proof = await getDepositProof(dep.id);
+      if (!proof || !isSafeProofDataUrl(proof.dataUrl)) {
+        setProofModal({
+          deposit: dep,
+          loading: false,
+          proof: null,
+          error:
+            'This older deposit only saved the file name — the actual screenshot was not stored before this update. All new deposits will show the full image here.',
+        });
+        return;
+      }
+      setProofModal({ deposit: dep, loading: false, proof, error: '' });
+    } catch {
+      setProofModal({
+        deposit: dep,
+        loading: false,
+        proof: null,
+        error: 'Could not load screenshot right now. Please try again.',
+      });
+    }
+  };
+
+  const downloadProofImage = (proof: DepositProofRecord, dep: DepositRecord) => {
+    if (!isSafeProofDataUrl(proof.dataUrl)) return;
+    const ext = proof.contentType === 'image/png' ? 'png' : proof.contentType === 'image/webp' ? 'webp' : 'jpg';
+    const base = sanitizeFilename(dep.transactionId || dep.id, 'deposit-proof');
+    const a = document.createElement('a');
+    a.href = proof.dataUrl;
+    a.download = `${base}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
   // User dialogs
   const [activeUserAction, setActiveUserAction] = useState<{
@@ -1167,9 +1224,15 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <p>{d.methodLabel}</p>
                               <p className="text-xs font-mono text-light-on-surface-variant">{d.transactionId}</p>
                               {d.screenshotName && (
-                                <p className="text-[11px] text-royal-blue dark:text-sky-blue">
-                                  Proof ref: {d.screenshotName}
-                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => openProofModal(d)}
+                                  className="mt-1 inline-flex items-center gap-1 rounded border border-royal-blue/30 bg-light-secondary-container/70 dark:bg-dark-secondary-container/70 px-2 py-0.5 text-[11px] font-label text-royal-blue dark:text-sky-blue hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container cursor-pointer max-w-[240px]"
+                                  title={`Open screenshot: ${d.screenshotName}`}
+                                >
+                                  <Eye className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">View: {d.screenshotName}</span>
+                                </button>
                               )}
                             </td>
                             <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatPKR(d.amount)}</td>
@@ -2442,6 +2505,61 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             Save {pmKind === 'deposit' ? 'Deposit' : 'Withdrawal'} Method
           </Button>
         </form>
+      </Dialog>
+
+      {/* Deposit Payment Screenshot Viewer */}
+      <Dialog
+        open={Boolean(proofModal)}
+        onClose={() => setProofModal(null)}
+        title="Payment Screenshot Proof"
+        description={
+          proofModal
+            ? `${proofModal.deposit.username} · ${proofModal.deposit.methodLabel} · ${formatPKR(proofModal.deposit.amount)} · Tx ID: ${proofModal.deposit.transactionId}`
+            : ''
+        }
+      >
+        {proofModal && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-3 flex items-center justify-center min-h-[220px]">
+              {proofModal.loading ? (
+                <div className="flex flex-col items-center gap-2 text-sm text-light-on-surface-variant">
+                  <RefreshCw className="w-5 h-5 animate-spin text-royal-blue" />
+                  <span>Loading screenshot...</span>
+                </div>
+              ) : proofModal.proof ? (
+                <img
+                  src={proofModal.proof.dataUrl}
+                  alt={`Payment proof for ${proofModal.deposit.transactionId}`}
+                  className="max-h-[65vh] w-auto max-w-full rounded-lg object-contain"
+                />
+              ) : (
+                <p className="text-sm text-center text-light-on-surface-variant max-w-md px-4">
+                  {proofModal.error}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface-variant">
+              <span className="truncate max-w-[300px]">
+                File: {proofModal.deposit.screenshotName || '—'}
+              </span>
+              <div className="flex items-center gap-2">
+                {proofModal.proof && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => downloadProofImage(proofModal.proof!, proofModal.deposit)}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => setProofModal(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Dialog>
     </div>
   );
