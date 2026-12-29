@@ -994,8 +994,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('Enter a valid Transaction ID (at least 4 alphanumeric characters).');
       return false;
     }
-    if (amount < Math.max(100, settings.minDeposit)) {
-      toast.error(`Minimum deposit is Rs. ${Math.max(100, settings.minDeposit).toFixed(2)}.`);
+    const minDep = Math.max(
+      1,
+      method.minAmount > 0 ? method.minAmount : settings.minDeposit || 1,
+    );
+    if (!Number.isFinite(amount) || amount < minDep) {
+      toast.error(`Minimum deposit for ${method.label} is Rs. ${minDep.toFixed(2)}.`);
+      return false;
+    }
+    if (method.maxAmount > 0 && amount > method.maxAmount) {
+      toast.error(`Maximum deposit for ${method.label} is Rs. ${method.maxAmount.toFixed(2)}.`);
       return false;
     }
     // Duplicate check against both loaded state and live Firestore query
@@ -1077,9 +1085,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error(`Please wait ${waitSec}s before submitting another withdrawal request.`);
       return false;
     }
-    const minWd = Math.max(100, settings.minWithdrawal);
-    if (amount < minWd) {
-      toast.error(`Minimum withdrawal is Rs. ${minWd.toFixed(2)}.`);
+    const minWd = Math.max(
+      1,
+      method.minAmount > 0 ? method.minAmount : settings.minWithdrawal || 1,
+    );
+    if (!Number.isFinite(amount) || amount < minWd) {
+      toast.error(`Minimum withdrawal for ${method.label} is Rs. ${minWd.toFixed(2)}.`);
+      return false;
+    }
+    if (method.maxAmount > 0 && amount > method.maxAmount) {
+      toast.error(`Maximum withdrawal for ${method.label} is Rs. ${method.maxAmount.toFixed(2)}.`);
       return false;
     }
     if (amount > wallet.availableBalance) {
@@ -1985,30 +2000,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const savePaymentMethod: AppContextValue['savePaymentMethod'] = async (method, existingId) => {
     if (!isAdmin) return;
-    if (
-      method.label.trim().length < 2 ||
-      method.accountTitle.trim().length < 2 ||
-      method.accountNumber.trim().length < 2
-    ) {
-      toast.error('Method label, account title, and account number must each be at least 2 characters.');
+    const isDeposit = method.kind === 'deposit';
+    const cleanLabel = method.label.trim().slice(0, 60);
+    const cleanTitle = isDeposit
+      ? method.accountTitle.trim().slice(0, 80)
+      : 'User Payout Account';
+    const cleanNumber = isDeposit
+      ? method.accountNumber.trim().slice(0, 64)
+      : 'User Entry';
+
+    if (cleanLabel.length < 2) {
+      toast.error('Method name must be at least 2 characters (e.g. JazzCash or Easypaisa).');
       return;
     }
-    if (method.minAmount < 0 || method.maxAmount < method.minAmount) {
+    if (isDeposit && (cleanTitle.length < 2 || cleanNumber.length < 2)) {
+      toast.error('For deposit methods, enter both Account Holder Name and Account Number.');
+      return;
+    }
+    if (!Number.isFinite(method.minAmount) || method.minAmount < 0 || !Number.isFinite(method.maxAmount) || method.maxAmount < method.minAmount) {
       toast.error('Maximum amount must be greater than or equal to minimum amount.');
       return;
     }
     const id = existingId || safeId('pm');
     try {
       await setDoc(doc(db, 'paymentMethods', id), {
-        ...method,
-        label: method.label.trim().slice(0, 60),
-        accountTitle: method.accountTitle.trim().slice(0, 80),
-        accountNumber: method.accountNumber.trim().slice(0, 64),
+        kind: method.kind,
+        label: cleanLabel,
+        accountTitle: cleanTitle,
+        accountNumber: cleanNumber,
+        minAmount: Number(method.minAmount),
+        maxAmount: Number(method.maxAmount),
+        enabled: Boolean(method.enabled),
         instructions: (method.instructions || '').trim().slice(0, 300),
         updatedAt: serverTimestamp(),
       });
-      await writeAuditLog('PAYMENT_METHOD_SAVE', 'paymentMethod', id, `${method.kind}: ${method.label}`.slice(0, 320));
-      toast.success('Payment method saved.');
+      await writeAuditLog('PAYMENT_METHOD_SAVE', 'paymentMethod', id, `${method.kind}: ${cleanLabel}`.slice(0, 320));
+      toast.success(`${isDeposit ? 'Deposit' : 'Withdrawal'} method saved.`);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `paymentMethods/${id}`);
     }

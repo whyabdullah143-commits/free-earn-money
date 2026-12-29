@@ -166,7 +166,7 @@ service cloud.firestore {
         && isStr(data.username, 1, 60)
         && isStr(data.methodId, 1, 64)
         && isStr(data.methodLabel, 1, 60)
-        && data.amount is number && data.amount >= 100 && data.amount <= 10000000
+        && data.amount is number && data.amount >= 1 && data.amount <= 10000000
         && isStr(data.transactionId, 4, 64) && data.transactionId.matches('^[a-zA-Z0-9_\\-]+$')
         && isOptStr(data, 'screenshotName', 120)
         && isStr(data.receivingAccount, 1, 120)
@@ -186,7 +186,7 @@ service cloud.firestore {
         && isStr(data.methodLabel, 1, 60)
         && isStr(data.accountHolderName, 2, 80)
         && isStr(data.accountNumberMasked, 4, 32)
-        && data.amount is number && data.amount >= 100 && data.amount <= 10000000
+        && data.amount is number && data.amount >= 1 && data.amount <= 10000000
         && data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount < data.amount
         && data.netAmount is number && data.netAmount > 0 && data.netAmount <= data.amount
         && math.abs(data.netAmount - (data.amount - data.feeAmount)) <= 0.02

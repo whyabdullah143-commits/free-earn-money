@@ -631,11 +631,23 @@ export const DepositView: React.FC = () => {
   const [busy, setBusy] = useState(false);
 
   const selectedMethod = depMethods.find((m) => m.id === selectedId) || depMethods[0];
+  const effectiveMinDep = Math.max(
+    1,
+    selectedMethod && selectedMethod.minAmount > 0 ? selectedMethod.minAmount : settings.minDeposit || 1,
+  );
+  const effectiveMaxDep =
+    selectedMethod && selectedMethod.maxAmount > 0 ? selectedMethod.maxAmount : 10000000;
   useEffect(() => {
     if (depMethods.length > 0 && !depMethods.some((m) => m.id === selectedId)) {
       setSelectedId(depMethods[0].id);
     }
   }, [depMethods, selectedId]);
+  useEffect(() => {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n < effectiveMinDep || n > effectiveMaxDep) {
+      setAmount(String(effectiveMinDep));
+    }
+  }, [effectiveMinDep, effectiveMaxDep]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -662,7 +674,7 @@ export const DepositView: React.FC = () => {
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 flex items-start gap-3 text-sm text-light-on-secondary-container dark:text-blue-100">
         <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5 text-royal-blue dark:text-sky-blue" />
         <p>
-          <strong>Manual Verification:</strong> Select a payment method, enter your unique Transaction ID, and submit your request. Minimum deposit: {formatPKR(Math.max(100, settings.minDeposit))}. Balances update once verified by Admin.
+          <strong>Manual Verification:</strong> Select a payment method, enter your unique Transaction ID, and submit your request. Limits ({selectedMethod?.label || 'Deposit'}): <strong>{formatPKR(effectiveMinDep)} – {formatPKR(effectiveMaxDep)}</strong>. Balances update once verified by Admin.
         </p>
       </div>
 
@@ -701,12 +713,17 @@ export const DepositView: React.FC = () => {
 
             {selectedMethod && (
               <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-4 flex items-center justify-between gap-3">
-                <div className="text-sm">
-                  <p className="font-label">{selectedMethod.accountTitle}</p>
-                  <p className="font-mono text-mono-md">{selectedMethod.accountNumber}</p>
-                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-                    {selectedMethod.instructions}
+                <div className="text-sm space-y-0.5 min-w-0">
+                  <p className="text-[11px] font-label uppercase text-royal-blue dark:text-sky-blue">
+                    {selectedMethod.label} · {formatPKR(selectedMethod.minAmount)} – {formatPKR(selectedMethod.maxAmount)}
                   </p>
+                  <p className="font-label truncate">Name: {selectedMethod.accountTitle}</p>
+                  <p className="font-mono text-mono-md break-all">Number: {selectedMethod.accountNumber}</p>
+                  {selectedMethod.instructions && (
+                    <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                      {selectedMethod.instructions}
+                    </p>
+                  )}
                 </div>
                 <Button
                   type="button"
@@ -725,19 +742,30 @@ export const DepositView: React.FC = () => {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="dep-amount">Amount (PKR)</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="dep-amount">Amount (PKR)</Label>
+                <span className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Min {formatPKR(effectiveMinDep)} · Max {formatPKR(effectiveMaxDep)}
+                </span>
+              </div>
               <Input
                 id="dep-amount"
                 type="number"
-                min={Math.max(100, settings.minDeposit, selectedMethod?.minAmount || 0)}
-                max={selectedMethod?.maxAmount || undefined}
+                min={effectiveMinDep}
+                max={effectiveMaxDep}
                 step="1"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
               <div className="flex flex-wrap gap-2 pt-1">
-                {[100, 500, 1000, 5000].map((v) => (
+                {Array.from(
+                  new Set(
+                    [effectiveMinDep, 500, 1000, 5000].filter(
+                      (v) => v >= effectiveMinDep && v <= effectiveMaxDep,
+                    ),
+                  ),
+                ).map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -834,11 +862,23 @@ export const WithdrawalView: React.FC = () => {
   const [busy, setBusy] = useState(false);
 
   const selectedMethod = wdMethods.find((m) => m.id === selectedId) || wdMethods[0];
+  const effectiveMinWd = Math.max(
+    1,
+    selectedMethod && selectedMethod.minAmount > 0 ? selectedMethod.minAmount : settings.minWithdrawal || 1,
+  );
+  const effectiveMaxWd =
+    selectedMethod && selectedMethod.maxAmount > 0 ? selectedMethod.maxAmount : 10000000;
   useEffect(() => {
     if (wdMethods.length > 0 && !wdMethods.some((m) => m.id === selectedId)) {
       setSelectedId(wdMethods[0].id);
     }
   }, [wdMethods, selectedId]);
+  useEffect(() => {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n < effectiveMinWd || n > effectiveMaxWd) {
+      setAmount(String(effectiveMinWd));
+    }
+  }, [effectiveMinWd, effectiveMaxWd]);
   const parsedAmount = Math.max(0, Number(amount) || 0);
   const feeAmount = Number(((parsedAmount * settings.withdrawalFeePercent) / 100).toFixed(2));
   const netAmount = Math.max(0, Number((parsedAmount - feeAmount).toFixed(2)));
@@ -867,7 +907,7 @@ export const WithdrawalView: React.FC = () => {
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 text-sm text-light-on-secondary-container dark:text-blue-100">
-        <strong>Security Policy:</strong> Withdrawal accounts are <strong>never permanently saved</strong>. Account numbers are masked immediately on submission. Default fee: {settings.withdrawalFeePercent}% · Minimum: {formatPKR(settings.minWithdrawal)} · Target processing: Within 24 hours.
+        <strong>Security Policy:</strong> Withdrawal accounts are <strong>never permanently saved</strong>. Account numbers are masked immediately on submission. Fee: {settings.withdrawalFeePercent}% · Limits ({selectedMethod?.label || 'Withdrawal'}): <strong>{formatPKR(effectiveMinWd)} – {formatPKR(effectiveMaxWd)}</strong> · Target processing: Within 24 hours.
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -879,24 +919,37 @@ export const WithdrawalView: React.FC = () => {
             </span>
           </div>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="wd-method">Payment Method</Label>
+            <div className="space-y-2">
+              <Label>Payment Method</Label>
               {wdMethods.length === 0 ? (
                 <p className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
                   No withdrawal methods are currently enabled. Please contact support.
                 </p>
               ) : (
-                <Select
-                  id="wd-method"
-                  value={selectedMethod?.id || ''}
-                  onChange={(e) => setSelectedId(e.target.value)}
-                >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {wdMethods.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label} ({formatPKR(m.minAmount)} – {formatPKR(m.maxAmount)})
-                    </option>
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedId(m.id)}
+                      className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        selectedMethod?.id === m.id
+                          ? 'border-royal-blue bg-light-secondary-container/60 dark:bg-dark-secondary-container/60'
+                          : 'border-light-outline-variant/60 dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                      }`}
+                    >
+                      <p className="font-label text-sm">{m.label}</p>
+                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Min {formatPKR(m.minAmount)} – Max {formatPKR(m.maxAmount)}
+                      </p>
+                    </button>
                   ))}
-                </Select>
+                </div>
+              )}
+              {selectedMethod?.instructions && (
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-0.5">
+                  {selectedMethod.instructions}
+                </p>
               )}
             </div>
             <div className="space-y-1.5">
@@ -924,12 +977,17 @@ export const WithdrawalView: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="wd-amount">Amount (PKR)</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="wd-amount">Amount (PKR)</Label>
+                <span className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Min {formatPKR(effectiveMinWd)} · Max {formatPKR(effectiveMaxWd)}
+                </span>
+              </div>
               <Input
                 id="wd-amount"
                 type="number"
-                min={Math.max(100, settings.minWithdrawal, selectedMethod?.minAmount || 0)}
-                max={selectedMethod?.maxAmount || undefined}
+                min={effectiveMinWd}
+                max={effectiveMaxWd}
                 step="1"
                 required
                 value={amount}

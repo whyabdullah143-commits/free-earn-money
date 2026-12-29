@@ -8,7 +8,7 @@
 5. `referrals` forbid self-referrals (`referrerUid != invitedUid`) and always record `rewardAmount == 0` (no cash referral rewards).
 6. Document IDs are validated against `^[a-zA-Z0-9_\-]+$` with max length 128.
 7. Every timestamp field (`createdAt`, `updatedAt`) is validated server-side against `request.time`.
-8. Withdrawals must enforce `amount >= 100`, `feeAmount >= 0`, `netAmount == amount - feeAmount` (within float rounding tolerance), and masked account numbers only.
+8. Withdrawals must enforce `amount >= 1` (plus active method min/max configured by admin), `feeAmount >= 0`, `netAmount == amount - feeAmount` (within float rounding tolerance), and masked account numbers only.
 9. Real-money flag `realMoneyEnabled` remains `false` in demo settings unless modified by a verified Super Admin.
 10. Bootstrapped Super Admin (`whyabdullah143@gmail.com`) strictly requires `request.auth.token.email_verified == true`.
 

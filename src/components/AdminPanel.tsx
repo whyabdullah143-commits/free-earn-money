@@ -521,15 +521,15 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const openNewMethod = (kind: 'deposit' | 'withdrawal') => {
     setEditPm(null);
     setPmKind(kind);
-    setPmLabel('');
+    setPmLabel('JazzCash');
     setPmTitle('');
     setPmNumber('');
     setPmMin('100');
-    setPmMax('100000');
+    setPmMax(kind === 'deposit' ? '100000' : '50000');
     setPmInstructions(
       kind === 'deposit'
         ? 'Send the exact amount and enter your Transaction ID for verification.'
-        : 'Enter your registered account title and account number carefully.',
+        : 'Enter your JazzCash or Easypaisa account name, number, and amount.',
     );
     setPmEnabled(true);
     setPmDialog(true);
@@ -539,8 +539,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     setEditPm(m);
     setPmKind(m.kind);
     setPmLabel(m.label);
-    setPmTitle(m.accountTitle);
-    setPmNumber(m.accountNumber);
+    setPmTitle(m.kind === 'deposit' ? m.accountTitle : '');
+    setPmNumber(m.kind === 'deposit' ? m.accountNumber : '');
     setPmMin(String(m.minAmount));
     setPmMax(String(m.maxAmount));
     setPmInstructions(m.instructions || '');
@@ -1873,8 +1873,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               Withdrawal · {m.enabled ? 'Enabled' : 'Disabled'} · {formatPKR(m.minAmount)}–{formatPKR(m.maxAmount)}
                             </span>
                             <p className="font-label text-sm">{m.label}</p>
-                            <p className="text-xs font-mono text-light-on-surface-variant break-all">
-                              {m.accountTitle} · {m.accountNumber}
+                            <p className="text-xs text-light-on-surface-variant">
+                              Min: <span className="font-mono">{formatPKR(m.minAmount)}</span> · Max: <span className="font-mono">{formatPKR(m.maxAmount)}</span>
                             </p>
                             {m.instructions && (
                               <p className="text-xs text-light-on-surface-variant mt-1">{m.instructions}</p>
@@ -2272,44 +2272,131 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
       </Dialog>
 
       {/* Payment Method Dialog */}
-      <Dialog open={pmDialog} onClose={() => setPmDialog(false)} title={editPm ? 'Edit Payment Method' : `Add ${pmKind === 'deposit' ? 'Deposit' : 'Withdrawal'} Method`}>
+      <Dialog open={pmDialog} onClose={() => setPmDialog(false)} title={editPm ? `Edit ${pmKind === 'deposit' ? 'Deposit' : 'Withdrawal'} Method` : `Add ${pmKind === 'deposit' ? 'Deposit' : 'Withdrawal'} Method`}>
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            const isDeposit = pmKind === 'deposit';
             await savePaymentMethod(
               {
                 kind: pmKind,
                 label: pmLabel,
-                accountTitle: pmTitle,
-                accountNumber: pmNumber,
+                accountTitle: isDeposit ? pmTitle : 'User Payout Account',
+                accountNumber: isDeposit ? pmNumber : 'User Entry',
                 minAmount: Number(pmMin),
                 maxAmount: Number(pmMax),
                 enabled: pmEnabled,
-                instructions: pmInstructions.trim() || 'Send the exact amount and enter your Transaction ID for verification.',
+                instructions:
+                  pmInstructions.trim() ||
+                  (isDeposit
+                    ? 'Send the exact amount and enter your Transaction ID for verification.'
+                    : 'Enter your account name, number, and amount.'),
               },
               editPm?.id,
             );
             setPmDialog(false);
           }}
         >
-          <Select value={pmKind} onChange={(e) => setPmKind(e.target.value as 'deposit' | 'withdrawal')}>
-            <option value="deposit">Deposit Method</option>
-            <option value="withdrawal">Withdrawal Method</option>
-          </Select>
-          <Input required minLength={2} maxLength={60} placeholder="Method label (e.g. JazzCash)" value={pmLabel} onChange={(e) => setPmLabel(e.target.value)} />
-          <Input required minLength={2} maxLength={80} placeholder="Account title" value={pmTitle} onChange={(e) => setPmTitle(e.target.value)} />
-          <Input required minLength={2} maxLength={60} placeholder="Account number" value={pmNumber} onChange={(e) => setPmNumber(e.target.value)} />
-          <div className="grid grid-cols-2 gap-2">
-            <Input type="number" min={1} required value={pmMin} onChange={(e) => setPmMin(e.target.value)} placeholder="Min PKR" />
-            <Input type="number" min={1} required value={pmMax} onChange={(e) => setPmMax(e.target.value)} placeholder="Max PKR" />
+          <div className="space-y-1">
+            <Label>Type</Label>
+            <Select value={pmKind} onChange={(e) => setPmKind(e.target.value as 'deposit' | 'withdrawal')}>
+              <option value="deposit">Deposit Method (Admin Account)</option>
+              <option value="withdrawal">Withdrawal Method (Limits Only)</option>
+            </Select>
           </div>
-          <Textarea rows={2} value={pmInstructions} onChange={(e) => setPmInstructions(e.target.value)} placeholder="Instructions shown to users..." />
+
+          <div className="space-y-1.5">
+            <Label>Quick Select Method</Label>
+            <div className="flex flex-wrap gap-2">
+              {['JazzCash', 'Easypaisa', 'Bank Transfer'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setPmLabel(preset)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-label border cursor-pointer transition-colors ${
+                    pmLabel.trim().toLowerCase() === preset.toLowerCase()
+                      ? 'border-royal-blue bg-light-secondary-container text-light-on-secondary-container dark:bg-dark-secondary-container dark:text-white'
+                      : 'border-light-outline-variant/60 dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <Input
+              required
+              minLength={2}
+              maxLength={60}
+              placeholder="Method name (e.g. JazzCash or Easypaisa)"
+              value={pmLabel}
+              onChange={(e) => setPmLabel(e.target.value)}
+            />
+          </div>
+
+          {pmKind === 'deposit' ? (
+            <>
+              <div className="space-y-1">
+                <Label>Account Holder Name</Label>
+                <Input
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  placeholder="Account holder name"
+                  value={pmTitle}
+                  onChange={(e) => setPmTitle(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Account Number</Label>
+                <Input
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  placeholder="03XX-XXXXXXX"
+                  value={pmNumber}
+                  onChange={(e) => setPmNumber(e.target.value)}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="rounded-lg bg-light-secondary-container/60 dark:bg-dark-secondary-container/60 border border-royal-blue/20 p-3 text-xs text-light-on-secondary-container dark:text-blue-100">
+              No admin name or number needed for withdrawals. Users will enter their own {pmLabel || 'JazzCash / Easypaisa'} name, number, and amount.
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Min Amount (PKR)</Label>
+              <Input type="number" min={1} required value={pmMin} onChange={(e) => setPmMin(e.target.value)} placeholder="Min PKR" />
+            </div>
+            <div className="space-y-1">
+              <Label>Max Amount (PKR)</Label>
+              <Input type="number" min={1} required value={pmMax} onChange={(e) => setPmMax(e.target.value)} placeholder="Max PKR" />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Instructions (Optional)</Label>
+            <Textarea
+              rows={2}
+              value={pmInstructions}
+              onChange={(e) => setPmInstructions(e.target.value)}
+              placeholder={
+                pmKind === 'deposit'
+                  ? 'Instructions shown to users on Deposit page...'
+                  : 'Optional note shown to users on Withdrawal page...'
+              }
+            />
+          </div>
+
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <input type="checkbox" checked={pmEnabled} onChange={(e) => setPmEnabled(e.target.checked)} className="rounded border-light-outline-variant" />
             <span>Enabled for users</span>
           </label>
-          <Button type="submit" className="w-full">Save Payment Method</Button>
+          <Button type="submit" className="w-full">
+            Save {pmKind === 'deposit' ? 'Deposit' : 'Withdrawal'} Method
+          </Button>
         </form>
       </Dialog>
     </div>
