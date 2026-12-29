@@ -353,6 +353,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["adminUid", "targetUserId", "reason", "readOnly", "status", "expiresAt", "createdAt"]
+    },
+    "WithdrawalPayoutDetail": {
+      "title": "WithdrawalPayoutDetail",
+      "description": "Admin-only full payout account name and number submitted with a withdrawal request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountHolderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "accountNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "methodLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountHolderName", "accountNumber", "methodLabel", "createdAt"]
     }
   },
   "firestore": {
@@ -365,6 +378,7 @@
     "/userPlans/{userPlanId}": { "schema": { "$ref": "#/entities/UserPlan" }, "description": "Purchased user plan records" },
     "/deposits/{depositId}": { "schema": { "$ref": "#/entities/Deposit" }, "description": "Deposit requests" },
     "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "Withdrawal requests" },
+    "/withdrawalPayoutDetails/{withdrawalId}": { "schema": { "$ref": "#/entities/WithdrawalPayoutDetail" }, "description": "Admin-only full withdrawal payout account details" },
     "/earnings/{earningId}": { "schema": { "$ref": "#/entities/Earning" }, "description": "Claimed simulated daily earnings" },
     "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Unified transaction history" },
     "/referrals/{referralId}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Referral tracking records" },

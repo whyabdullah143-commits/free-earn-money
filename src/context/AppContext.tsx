@@ -70,6 +70,7 @@ import type {
   WalletLedgerEntry,
   WalletRecord,
   WebsiteSettings,
+  WithdrawalPayoutDetail,
   WithdrawalRecord,
 } from '@/src/types';
 
@@ -110,6 +111,7 @@ export interface AppContextValue {
   adminWallets: WalletRecord[];
   adminDeposits: DepositRecord[];
   adminWithdrawals: WithdrawalRecord[];
+  adminWithdrawalPayouts: WithdrawalPayoutDetail[];
   adminTransactions: TransactionRecord[];
   adminReferrals: ReferralRecord[];
   adminEarnings: EarningRecord[];
@@ -293,6 +295,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [adminWallets, setAdminWallets] = useState<WalletRecord[]>([]);
   const [adminDeposits, setAdminDeposits] = useState<DepositRecord[]>([]);
   const [adminWithdrawals, setAdminWithdrawals] = useState<WithdrawalRecord[]>([]);
+  const [adminWithdrawalPayouts, setAdminWithdrawalPayouts] = useState<WithdrawalPayoutDetail[]>([]);
   const [adminTransactions, setAdminTransactions] = useState<TransactionRecord[]>([]);
   const [adminReferrals, setAdminReferrals] = useState<ReferralRecord[]>([]);
   const [adminEarnings, setAdminEarnings] = useState<EarningRecord[]>([]);
@@ -736,11 +739,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const snap = await getDocs(query(collection(db, colName), limit(max)));
         return snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
       };
-      const [u, w, d, wd, tx, ref, earn, tkt, logs, bkp, sess] = await Promise.all([
+      const [u, w, d, wd, wdp, tx, ref, earn, tkt, logs, bkp, sess] = await Promise.all([
         fetchCol<UserProfile>('users', 200),
         fetchCol<WalletRecord>('wallets', 200),
         fetchCol<DepositRecord>('deposits', 200),
         fetchCol<WithdrawalRecord>('withdrawals', 200),
+        fetchCol<WithdrawalPayoutDetail>('withdrawalPayoutDetails', 200),
         fetchCol<TransactionRecord>('transactions', 200),
         fetchCol<ReferralRecord>('referrals', 200),
         fetchCol<EarningRecord>('earnings', 200),
@@ -753,6 +757,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAdminWallets(w);
       setAdminDeposits(d);
       setAdminWithdrawals(wd);
+      setAdminWithdrawalPayouts(wdp);
       setAdminTransactions(tx);
       setAdminReferrals(ref);
       setAdminEarnings(earn);
@@ -786,6 +791,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     subCol<WalletRecord>('wallets', setAdminWallets, 200);
     subCol<DepositRecord>('deposits', setAdminDeposits, 200);
     subCol<WithdrawalRecord>('withdrawals', setAdminWithdrawals, 200);
+    subCol<WithdrawalPayoutDetail>('withdrawalPayoutDetails', setAdminWithdrawalPayouts, 200);
     subCol<TransactionRecord>('transactions', setAdminTransactions, 200);
     subCol<ReferralRecord>('referrals', setAdminReferrals, 200);
     subCol<EarningRecord>('earnings', setAdminEarnings, 200);
@@ -1143,10 +1149,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('Insufficient available balance for this withdrawal request.');
       return false;
     }
+    const cleanHolder = sanitizeText(accountHolderName, 80);
+    const cleanAccount = sanitizeText(accountNumber, 32);
+    if (cleanHolder.length < 2) {
+      toast.error('Enter a valid account holder name.');
+      return false;
+    }
+    if (cleanAccount.length < 4) {
+      toast.error('Enter a valid account number.');
+      return false;
+    }
     const feeAmount = Number(((amount * settings.withdrawalFeePercent) / 100).toFixed(2));
     const netAmount = Number((amount - feeAmount).toFixed(2));
-    // Mask account number immediately — never permanently save plain withdrawal account numbers
-    const accountNumberMasked = maskAccountNumber(accountNumber);
+    // Keep masked number in user-facing records; store full payout details strictly in admin-only collection
+    const accountNumberMasked = maskAccountNumber(cleanAccount);
 
     const wdId = safeId('wd');
     const txId = safeId('tx');
@@ -1162,6 +1178,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           throw new Error('Insufficient available balance for this withdrawal request.');
         }
         const newAvailable = Number((liveWallet.availableBalance - amount).toFixed(2));
+        const newTotal = Math.max(0, Number((liveWallet.totalBalance - amount).toFixed(2)));
         const newReserved = Number((liveWallet.reservedBalance + amount).toFixed(2));
 
         tx.set(doc(db, 'withdrawals', wdId), {
@@ -1169,7 +1186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           username: profile.username,
           methodId: method.id,
           methodLabel: method.label,
-          accountHolderName: accountHolderName.trim().slice(0, 80),
+          accountHolderName: cleanHolder,
           accountNumberMasked,
           amount: Number(amount.toFixed(2)),
           feeAmount,
@@ -1180,8 +1197,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        tx.set(doc(db, 'withdrawalPayoutDetails', wdId), {
+          userId: firebaseUser.uid,
+          accountHolderName: cleanHolder,
+          accountNumber: cleanAccount,
+          methodLabel: method.label.slice(0, 60),
+          createdAt: serverTimestamp(),
+        });
         tx.update(walletRef, {
           availableBalance: newAvailable,
+          totalBalance: newTotal,
           reservedBalance: newReserved,
           updatedAt: serverTimestamp(),
         });
@@ -1191,7 +1216,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           bucket: 'simulated',
           amount: -amount,
           balanceAfter: newAvailable,
-          reason: `Reserved for withdrawal request (${method.label}, ${accountNumberMasked})`,
+          reason: `Deducted for withdrawal request (${method.label}, ${accountNumberMasked})`,
           evidenceRef: wdId,
           createdBy: firebaseUser.uid,
           createdAt: serverTimestamp(),
@@ -1204,12 +1229,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           direction: 'debit',
           status: 'pending',
           reference: wdId,
-          note: `Fee Rs. ${feeAmount.toFixed(2)} · Net Rs. ${netAmount.toFixed(2)} · Masked ${accountNumberMasked}`,
+          note: `Deducted · Fee Rs. ${feeAmount.toFixed(2)} · Net Rs. ${netAmount.toFixed(2)} · Masked ${accountNumberMasked}`,
           isDemo: true,
           createdAt: serverTimestamp(),
         });
       });
-      toast.success('Withdrawal submitted & funds reserved. Account number masked.');
+      toast.success(`Withdrawal submitted & Rs. ${amount.toFixed(2)} deducted from your balance.`);
       return true;
     } catch (error) {
       if (error instanceof Error && error.message.includes('Insufficient')) {
@@ -1630,9 +1655,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const liveDepSnap = await tx.get(depRef);
         if (!liveDepSnap.exists()) throw new Error('Deposit record not found.');
         const liveDep = liveDepSnap.data() as DepositRecord;
-        if (liveDep.status === 'completed' || liveDep.status === 'rejected') {
+        if (liveDep.status === 'approved' || liveDep.status === 'completed' || liveDep.status === 'rejected') {
           throw new Error(`Deposit already finalized as ${liveDep.status}.`);
         }
+
+        const shouldCredit = status === 'approved' || status === 'completed';
 
         tx.update(depRef, {
           status,
@@ -1643,7 +1670,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           tx.update(txDocRef, { status, note: (note || `Marked ${status}`).slice(0, 240) });
         }
 
-        if (status === 'completed') {
+        if (shouldCredit) {
           const wSnap = await tx.get(walletRef);
           if (wSnap.exists()) {
             const w = wSnap.data() as WalletRecord;
@@ -1662,7 +1689,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               bucket: 'simulated',
               amount: liveDep.amount,
               balanceAfter: nextAvail,
-              reason: `Deposit completed (${liveDep.transactionId})`,
+              reason: `Deposit ${status} (${liveDep.transactionId})`,
               evidenceRef: dep.id,
               createdBy: firebaseUser.uid,
               createdAt: serverTimestamp(),
@@ -1672,8 +1699,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         tx.set(doc(db, 'notifications', safeId('ntf')), {
           userId: liveDep.userId,
-          title: `Deposit ${status}`,
-          body: `Your deposit request of Rs. ${liveDep.amount.toFixed(2)} (${liveDep.transactionId}) is now ${status}.`,
+          title:
+            shouldCredit
+              ? 'Deposit Approved'
+              : status === 'rejected'
+              ? 'Deposit Rejected'
+              : `Deposit ${status}`,
+          body: shouldCredit
+            ? `Your deposit of Rs. ${liveDep.amount.toFixed(2)} (${liveDep.transactionId}) has been approved and added to your account balance.`
+            : `Your deposit request of Rs. ${liveDep.amount.toFixed(2)} (${liveDep.transactionId}) has been ${status}.`,
           category: 'deposit',
           read: false,
           createdAt: serverTimestamp(),
@@ -1681,7 +1715,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       await writeAuditLog(`DEPOSIT_${status.toUpperCase()}`, 'deposit', dep.id, note || `Marked ${status}`, dep.transactionId);
-      toast.success(`Deposit marked ${status}.`);
+      toast.success(
+        status === 'approved' || status === 'completed'
+          ? `Deposit approved! Rs. ${dep.amount.toFixed(2)} added to ${dep.username}'s account.`
+          : `Deposit marked ${status}.`,
+      );
       await loadAdminData();
     } catch (error) {
       if (error instanceof Error && error.message.includes('already finalized')) {
@@ -1706,15 +1744,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           limit(1),
         ),
       );
-      const txDocRef = !txSnap.empty ? doc(db, 'transactions', txSnap.docs[0].id) : null;
+      const txDocSnap = !txSnap.empty ? txSnap.docs[0] : null;
+      const txDocRef = txDocSnap ? doc(db, 'transactions', txDocSnap.id) : null;
+      const txDocData = txDocSnap ? (txDocSnap.data() as { note?: string }) : null;
+      const alreadyDeductedTotal =
+        typeof txDocData?.note === 'string' && txDocData.note.startsWith('Deducted · ');
+
+      let finalUsername = wd.username;
+      let finalAmount = wd.amount;
 
       await runTransaction(db, async (tx) => {
         const liveWdSnap = await tx.get(wdRef);
         if (!liveWdSnap.exists()) throw new Error('Withdrawal record not found.');
         const liveWd = liveWdSnap.data() as WithdrawalRecord;
-        if (liveWd.status === 'completed' || liveWd.status === 'rejected') {
+        if (liveWd.status === 'approved' || liveWd.status === 'completed' || liveWd.status === 'rejected') {
           throw new Error(`Withdrawal already finalized as ${liveWd.status}.`);
         }
+        finalUsername = liveWd.username;
+        finalAmount = liveWd.amount;
 
         const wSnap = await tx.get(walletRef);
         tx.update(wdRef, {
@@ -1731,8 +1778,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (status === 'rejected') {
             const nextAvail = Number((w.availableBalance + liveWd.amount).toFixed(2));
             const nextRes = Math.max(0, Number((w.reservedBalance - liveWd.amount).toFixed(2)));
+            const nextTotal = alreadyDeductedTotal
+              ? Number((w.totalBalance + liveWd.amount).toFixed(2))
+              : Math.max(nextAvail, w.totalBalance);
             tx.update(walletRef, {
               availableBalance: nextAvail,
+              totalBalance: nextTotal,
               reservedBalance: nextRes,
               updatedAt: serverTimestamp(),
             });
@@ -1742,14 +1793,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               bucket: 'simulated',
               amount: liveWd.amount,
               balanceAfter: nextAvail,
-              reason: `Released reserved funds after rejection: ${note || 'No reason provided'}`,
+              reason: `Refunded after withdrawal rejection: ${note || 'No reason provided'}`,
               evidenceRef: wd.id,
               createdBy: firebaseUser.uid,
               createdAt: serverTimestamp(),
             });
-          } else if (status === 'completed') {
+          } else if (status === 'approved' || status === 'completed') {
             const nextRes = Math.max(0, Number((w.reservedBalance - liveWd.amount).toFixed(2)));
-            const nextTotal = Math.max(0, Number((w.totalBalance - liveWd.amount).toFixed(2)));
+            const nextTotal = alreadyDeductedTotal
+              ? w.totalBalance
+              : Math.max(0, Number((w.totalBalance - liveWd.amount).toFixed(2)));
             const nextWd = Number((w.totalWithdrawal + liveWd.amount).toFixed(2));
             tx.update(walletRef, {
               reservedBalance: nextRes,
@@ -1763,7 +1816,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               bucket: 'simulated',
               amount: -liveWd.amount,
               balanceAfter: w.availableBalance,
-              reason: `Withdrawal completed (${liveWd.methodLabel})`,
+              reason: `Withdrawal approved & finalized (${liveWd.methodLabel})`,
               evidenceRef: wd.id,
               createdBy: firebaseUser.uid,
               createdAt: serverTimestamp(),
@@ -1773,8 +1826,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         tx.set(doc(db, 'notifications', safeId('ntf')), {
           userId: liveWd.userId,
-          title: `Withdrawal ${status}`,
-          body: `Your withdrawal of Rs. ${liveWd.amount.toFixed(2)} is now ${status}.${status === 'rejected' ? ' Reserved funds returned.' : ''}`,
+          title: status === 'rejected' ? 'Withdrawal Rejected' : 'Withdrawal Approved',
+          body:
+            status === 'rejected'
+              ? `Your withdrawal of Rs. ${liveWd.amount.toFixed(2)} was rejected. Rs. ${liveWd.amount.toFixed(2)} has been returned to your account balance.`
+              : `Your withdrawal of Rs. ${liveWd.amount.toFixed(2)} has been approved.`,
           category: 'withdrawal',
           read: false,
           createdAt: serverTimestamp(),
@@ -1782,7 +1838,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       await writeAuditLog(`WITHDRAWAL_${status.toUpperCase()}`, 'withdrawal', wd.id, note || `Marked ${status}`);
-      toast.success(`Withdrawal marked ${status}.`);
+      if (status === 'rejected') {
+        toast.success(`Withdrawal rejected! Rs. ${finalAmount.toFixed(2)} returned to ${finalUsername}'s account.`);
+      } else {
+        toast.success(`Withdrawal approved for ${finalUsername}!`);
+      }
       await loadAdminData();
     } catch (error) {
       if (error instanceof Error && error.message.includes('already finalized')) {
@@ -2269,6 +2329,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminWallets,
         adminDeposits,
         adminWithdrawals,
+        adminWithdrawalPayouts,
         adminTransactions,
         adminReferrals,
         adminEarnings,

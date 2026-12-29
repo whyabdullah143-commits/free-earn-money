@@ -6,6 +6,7 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Copy,
   CreditCard,
   Database,
   FileSearch,
@@ -41,9 +42,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { APP_LOGO_SRC, PLAN_STARTER_SRC } from '@/src/data/defaults';
-import { formatKarachiDate, formatPKR, safeUrl } from '@/src/lib/utils';
+import { copyTextSafe, formatKarachiDate, formatPKR, safeUrl } from '@/src/lib/utils';
 import {
   Button,
   Card,
@@ -158,6 +160,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     adminWallets,
     adminDeposits,
     adminWithdrawals,
+    adminWithdrawalPayouts,
     adminTransactions,
     adminReferrals,
     adminEarnings,
@@ -323,6 +326,12 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     return map;
   }, [adminWallets]);
 
+  const payoutByWdId = useMemo(() => {
+    const map = new Map<string, (typeof adminWithdrawalPayouts)[number]>();
+    for (const p of adminWithdrawalPayouts) map.set(p.id, p);
+    return map;
+  }, [adminWithdrawalPayouts]);
+
   const totalCombinedBalance = useMemo(
     () => adminWallets.reduce((sum, w) => sum + (Number(w.totalBalance) || 0), 0),
     [adminWallets],
@@ -446,14 +455,17 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     return sortedWithdrawals.filter((w) => {
       if (wdStatusFilter !== 'all' && w.status !== wdStatusFilter) return false;
       if (!q) return true;
+      const payout = payoutByWdId.get(w.id);
       return (
         w.username.toLowerCase().includes(q) ||
         w.accountHolderName.toLowerCase().includes(q) ||
         w.accountNumberMasked.toLowerCase().includes(q) ||
+        (payout?.accountNumber || '').toLowerCase().includes(q) ||
+        (payout?.accountHolderName || '').toLowerCase().includes(q) ||
         w.methodLabel.toLowerCase().includes(q)
       );
     });
-  }, [sortedWithdrawals, wdSearch, wdStatusFilter]);
+  }, [sortedWithdrawals, wdSearch, wdStatusFilter, payoutByWdId]);
 
   const filteredTransactions = useMemo(() => {
     const q = txSearch.trim().toLowerCase();
@@ -1097,7 +1109,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         Deposit Requests ({filteredDeposits.length})
                       </h2>
                       <p className="text-xs text-light-on-surface-variant">
-                        Completing a deposit atomically credits the user wallet and prevents duplicates.
+                        Approving a deposit immediately adds the exact amount to the user account. Rejecting marks it declined without crediting.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1168,35 +1180,27 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 <Button
                                   size="sm"
-                                  variant="secondary"
-                                  disabled={d.status === 'completed' || d.status === 'rejected'}
-                                  onClick={() => reviewDeposit(d, 'approved', 'Reference verified')}
+                                  disabled={d.status !== 'pending'}
+                                  onClick={() =>
+                                    setConfirmState({
+                                      title: 'Approve Deposit & Add Balance?',
+                                      description: `Approve deposit ${d.transactionId} and immediately add ${formatPKR(d.amount)} to ${d.username}'s account balance.`,
+                                      confirmLabel: 'Approve & Credit',
+                                      variant: 'primary',
+                                      onConfirm: () => reviewDeposit(d, 'approved', 'Deposit approved & balance credited'),
+                                    })
+                                  }
                                 >
                                   Approve
                                 </Button>
                                 <Button
                                   size="sm"
-                                  disabled={d.status === 'completed' || d.status === 'rejected'}
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Complete Deposit & Credit Balance?',
-                                      description: `This will atomically credit ${formatPKR(d.amount)} to ${d.username} (${d.transactionId}).`,
-                                      confirmLabel: 'Complete & Credit',
-                                      variant: 'primary',
-                                      onConfirm: () => reviewDeposit(d, 'completed', 'Deposit balance credited'),
-                                    })
-                                  }
-                                >
-                                  Complete
-                                </Button>
-                                <Button
-                                  size="sm"
                                   variant="danger"
-                                  disabled={d.status === 'rejected' || d.status === 'completed'}
+                                  disabled={d.status !== 'pending'}
                                   onClick={() =>
                                     setConfirmState({
                                       title: 'Reject Deposit Request?',
-                                      description: `Reject deposit ${d.transactionId} (${formatPKR(d.amount)}) for ${d.username}.`,
+                                      description: `Reject deposit ${d.transactionId} (${formatPKR(d.amount)}) for ${d.username}. No balance will be added.`,
                                       confirmLabel: 'Reject Deposit',
                                       variant: 'danger',
                                       onConfirm: () => reviewDeposit(d, 'rejected', 'Invalid deposit submission'),
@@ -1226,7 +1230,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         Withdrawal Requests ({filteredWithdrawals.length})
                       </h2>
                       <p className="text-xs text-light-on-surface-variant">
-                        Rejecting a withdrawal automatically releases reserved funds back to the user wallet.
+                        Balance is deducted as soon as a user submits a withdrawal. Approve finalizes it; Reject immediately returns the amount to the user account.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1259,7 +1263,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                   <table className="w-full min-w-[700px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant text-xs font-label text-light-on-surface-variant">
-                        <th className="py-3 pr-4">User / Masked Account</th>
+                        <th className="py-3 pr-4">User / Payout Account</th>
                         <th className="py-3 px-3">Date</th>
                         <th className="py-3 px-3 text-right">Gross / Fee / Net</th>
                         <th className="py-3 px-3">Status</th>
@@ -1274,15 +1278,41 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                           </td>
                         </tr>
                       ) : (
-                        pagedWithdrawals.map((w) => (
+                        pagedWithdrawals.map((w) => {
+                          const payout = payoutByWdId.get(w.id);
+                          const displayName = payout?.accountHolderName || w.accountHolderName;
+                          const displayNumber = payout?.accountNumber || w.accountNumberMasked;
+                          const hasFullNumber = Boolean(payout?.accountNumber);
+                          return (
                           <tr key={w.id} className="border-b border-light-outline-variant/40 text-sm">
                             <td className="py-3 pr-4">
                               <p className="font-label">
-                                {w.username} ({w.methodLabel})
+                                {w.username} <span className="text-royal-blue dark:text-sky-blue">({w.methodLabel})</span>
                               </p>
-                              <p className="text-xs font-mono text-light-on-surface-variant">
-                                {w.accountHolderName} · {w.accountNumberMasked}
+                              <p className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                                Name: <span className="font-semibold">{displayName}</span>
                               </p>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <span className="text-xs font-mono font-semibold text-light-on-surface dark:text-dark-on-surface break-all">
+                                  No: {displayNumber}
+                                </span>
+                                {hasFullNumber ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Copy payout account number for ${w.username}`}
+                                    onClick={async () => {
+                                      const ok = await copyTextSafe(displayNumber);
+                                      if (ok) toast.success('Payout account number copied.');
+                                      else toast.error('Copy blocked. Please copy manually.');
+                                    }}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high text-[11px] font-label cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3" /> Copy
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-light-on-surface-variant">(Old masked)</span>
+                                )}
+                              </div>
                             </td>
                             <td className="py-3 px-3 text-xs whitespace-nowrap">{formatKarachiDate(w.createdAt)}</td>
                             <td className="py-3 px-3 text-right font-mono whitespace-nowrap">
@@ -1298,38 +1328,30 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 <Button
                                   size="sm"
-                                  variant="secondary"
-                                  disabled={w.status === 'completed' || w.status === 'rejected'}
-                                  onClick={() => reviewWithdrawal(w, 'approved', 'Pending payout verification')}
+                                  disabled={w.status !== 'pending'}
+                                  onClick={() =>
+                                    setConfirmState({
+                                      title: 'Approve Withdrawal?',
+                                      description: `Finalize payout of ${formatPKR(w.netAmount)} (gross ${formatPKR(w.amount)}) for ${w.username}.`,
+                                      confirmLabel: 'Approve',
+                                      variant: 'primary',
+                                      onConfirm: () => reviewWithdrawal(w, 'approved', 'Withdrawal approved & finalized'),
+                                    })
+                                  }
                                 >
                                   Approve
                                 </Button>
                                 <Button
                                   size="sm"
-                                  disabled={w.status === 'completed' || w.status === 'rejected'}
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Mark Withdrawal Completed?',
-                                      description: `Finalize payout of ${formatPKR(w.netAmount)} (gross ${formatPKR(w.amount)}) for ${w.username}.`,
-                                      confirmLabel: 'Mark Completed',
-                                      variant: 'primary',
-                                      onConfirm: () => reviewWithdrawal(w, 'completed', 'Payout marked complete'),
-                                    })
-                                  }
-                                >
-                                  Complete
-                                </Button>
-                                <Button
-                                  size="sm"
                                   variant="danger"
-                                  disabled={w.status === 'completed' || w.status === 'rejected'}
+                                  disabled={w.status !== 'pending'}
                                   onClick={() =>
                                     setConfirmState({
-                                      title: 'Reject Withdrawal & Release Funds?',
-                                      description: `This returns ${formatPKR(w.amount)} from reserved balance back to ${w.username}.`,
-                                      confirmLabel: 'Reject & Release',
+                                      title: 'Reject Withdrawal & Refund Balance?',
+                                      description: `This immediately returns ${formatPKR(w.amount)} back to ${w.username}'s account balance.`,
+                                      confirmLabel: 'Reject & Refund',
                                       variant: 'danger',
-                                      onConfirm: () => reviewWithdrawal(w, 'rejected', 'Rejected — reserved funds released'),
+                                      onConfirm: () => reviewWithdrawal(w, 'rejected', 'Rejected — balance returned to account'),
                                     })
                                   }
                                 >
@@ -1338,7 +1360,8 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               </div>
                             </td>
                           </tr>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -2105,18 +2128,25 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         </div>
                       </div>
                     ))}
-                    {userWds.slice(0, 8).map((w) => (
+                    {userWds.slice(0, 8).map((w) => {
+                      const payout = payoutByWdId.get(w.id);
+                      const fullName = payout?.accountHolderName || w.accountHolderName;
+                      const fullNumber = payout?.accountNumber || w.accountNumberMasked;
+                      return (
                       <div key={w.id} className="p-2.5 rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-label text-xs truncate">Withdrawal · {w.methodLabel}</p>
-                          <p className="text-[11px] font-mono text-light-on-surface-variant truncate">{w.accountNumberMasked}</p>
+                          <p className="text-[11px] text-light-on-surface dark:text-dark-on-surface truncate">
+                            {fullName} · <span className="font-mono">{fullNumber}</span>
+                          </p>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="font-mono text-xs">{formatPKR(w.amount)}</p>
                           <StatusText status={w.status} />
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

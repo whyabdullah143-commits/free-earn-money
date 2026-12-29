@@ -1053,7 +1053,7 @@ export const WithdrawalView: React.FC = () => {
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 text-sm text-light-on-secondary-container dark:text-blue-100">
-        <strong>Security Policy:</strong> Withdrawal accounts are <strong>never permanently saved</strong>. Account numbers are masked immediately on submission. Fee: {settings.withdrawalFeePercent}% · Limits ({selectedMethod?.label || 'Withdrawal'}): <strong>{formatPKR(effectiveMinWd)} – {formatPKR(effectiveMaxWd)}</strong> · Target processing: Within 24 hours.
+        <strong>Security Policy:</strong> Requested amount is deducted from your balance immediately and automatically refunded if rejected. Account numbers are masked in your history and shared privately with <strong>Admin only</strong> to process your payout. Fee: {settings.withdrawalFeePercent}% · Limits ({selectedMethod?.label || 'Withdrawal'}): <strong>{formatPKR(effectiveMinWd)} – {formatPKR(effectiveMaxWd)}</strong>.
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1111,7 +1111,7 @@ export const WithdrawalView: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="wd-account">Account Number (Masked on submit)</Label>
+              <Label htmlFor="wd-account">Account Number</Label>
               <Input
                 id="wd-account"
                 required

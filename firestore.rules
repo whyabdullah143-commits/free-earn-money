@@ -197,6 +197,16 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWithdrawalPayoutDetail(data) {
+      return data.keys().hasAll(['userId', 'accountHolderName', 'accountNumber', 'methodLabel', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'accountHolderName', 'accountNumber', 'methodLabel', 'createdAt'])
+        && isValidId(data.userId)
+        && isStr(data.accountHolderName, 2, 80)
+        && isStr(data.accountNumber, 4, 32)
+        && isStr(data.methodLabel, 1, 60)
+        && data.createdAt is timestamp;
+    }
+
     function isValidEarning(data) {
       return data.keys().hasAll(['userId', 'userPlanId', 'planName', 'amount', 'daysCount', 'claimDate', 'isDemo', 'createdAt'])
         && data.keys().hasOnly(['userId', 'userPlanId', 'planName', 'amount', 'daysCount', 'claimDate', 'isDemo', 'createdAt'])
@@ -516,6 +526,16 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
       allow delete: if false;
+    }
+
+    // ─── Admin-Only Withdrawal Payout Details (Full Name & Account Number) ────
+    match /withdrawalPayoutDetails/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(withdrawalId) && isValidWithdrawalPayoutDetail(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     // ─── Earnings (Immutable Claim Records) ───────────────────────────────────

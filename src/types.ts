@@ -160,6 +160,15 @@ export interface WithdrawalRecord {
   updatedAt?: AppTimestamp;
 }
 
+export interface WithdrawalPayoutDetail {
+  id: string;
+  userId: string;
+  accountHolderName: string;
+  accountNumber: string;
+  methodLabel: string;
+  createdAt?: AppTimestamp;
+}
+
 export interface EarningRecord {
   id: string;
   userId: string;
