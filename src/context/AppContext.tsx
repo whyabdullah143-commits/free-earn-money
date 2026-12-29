@@ -217,7 +217,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isAdmin, setIsAdmin] = useState(false);
   const [admin2FAVerified, setAdmin2FAVerified] = useState(false);
   const [panelMode, setPanelMode] = useState<'user' | 'admin'>('user');
-  const [route, setRoute] = useState<UserRoute | AdminRoute>('dashboard');
+  const [route, setRoute] = useState<UserRoute | AdminRoute>(() => {
+    try {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      const isAdm = path === '/admin' || path.startsWith('/admin/');
+      const saved = localStorage.getItem(isAdm ? 'fem_admin_route' : 'fem_user_route');
+      if (saved && (isAdm ? saved.startsWith('admin-') : !saved.startsWith('admin-'))) {
+        return saved as UserRoute | AdminRoute;
+      }
+      return isAdm ? 'admin-dashboard' : 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('fem_sidebar') === 'collapsed';
@@ -284,6 +296,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore
     }
   }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    try {
+      if (route.startsWith('admin-')) {
+        localStorage.setItem('fem_admin_route', route);
+      } else {
+        localStorage.setItem('fem_user_route', route);
+      }
+    } catch {
+      // ignore
+    }
+  }, [route]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -933,6 +957,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     await signOut(auth);
+    try {
+      localStorage.removeItem('fem_admin_session_uid');
+      sessionStorage.removeItem('fem_admin_session_uid');
+      localStorage.removeItem('fem_user_route');
+      localStorage.removeItem('fem_admin_route');
+    } catch {
+      // ignore
+    }
     setAdmin2FAVerified(false);
     setPanelMode('user');
     setRoute('dashboard');

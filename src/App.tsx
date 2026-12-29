@@ -52,7 +52,7 @@ const AppContent: React.FC = () => {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [adminSessionUid, setAdminSessionUid] = useState<string | null>(() => {
     try {
-      return sessionStorage.getItem(ADMIN_SESSION_KEY);
+      return localStorage.getItem(ADMIN_SESSION_KEY) || sessionStorage.getItem(ADMIN_SESSION_KEY);
     } catch {
       return null;
     }
@@ -73,20 +73,34 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  // Only clear saved admin session AFTER Firebase finishes restoring auth and confirms no user is signed in
   useEffect(() => {
-    if (!firebaseUser && adminSessionUid) {
+    if (authReady && !firebaseUser && adminSessionUid) {
       try {
+        localStorage.removeItem(ADMIN_SESSION_KEY);
         sessionStorage.removeItem(ADMIN_SESSION_KEY);
       } catch {
         // ignore
       }
       setAdminSessionUid(null);
     }
-  }, [firebaseUser, adminSessionUid]);
+  }, [authReady, firebaseUser, adminSessionUid]);
+
+  // Keep admin unlock synchronized if the user signs out from another tab
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === ADMIN_SESSION_KEY) {
+        setAdminSessionUid(e.newValue);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const unlockAdminSession = (uid: string) => {
     try {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, uid);
+      localStorage.setItem(ADMIN_SESSION_KEY, uid);
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } catch {
       // ignore
     }
@@ -95,6 +109,7 @@ const AppContent: React.FC = () => {
 
   const exitAdminToSite = () => {
     try {
+      localStorage.removeItem(ADMIN_SESSION_KEY);
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } catch {
       // ignore

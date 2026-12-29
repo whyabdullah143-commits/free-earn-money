@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { browserLocalPersistence, getAuth, setPersistence } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -7,6 +7,11 @@ const app = initializeApp(firebaseConfig);
 // Pass explicit firestoreDatabaseId so Enterprise database resolves properly
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+// Keep users and admins signed in across refreshes and tab restarts until explicit logout
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Fallback silently if browser blocks localStorage/IndexedDB persistence
+});
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'whyabdullah143@gmail.com';
 

@@ -3,12 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      if (
+        window.location.protocol === 'http:' &&
+        (window.location.hostname === 'moneymizaaj.site' || window.location.hostname === 'www.moneymizaaj.site')
+      ) {
+        window.location.replace(
+          'https://' + window.location.host + window.location.pathname + window.location.search + window.location.hash
+        );
+      }
+    </script>
     <title>Refer &amp; Invite — Money Mizaaj</title>
     <meta name="description" content="Invite friends, share your unique referral code or QR link, and track your referral network and earnings in Money Mizaaj." />
     <meta property="og:title" content="Refer &amp; Invite — Money Mizaaj" />
     <meta property="og:description" content="Invite friends, share your unique referral code or QR link, and track your referral network and earnings in Money Mizaaj." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/assets/aistudio/Money_Mizaaj_circular_fintech_badge_271d39a1.png" />
+    <meta property="og:image" content="https://moneymizaaj.site/assets/aistudio/Money_Mizaaj_circular_fintech_badge_271d39a1.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#2563EB" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
@@ -17,12 +27,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Money Mizaaj" />
-    <link rel="icon" href="/favicon.ico?v=mm2" sizes="any" />
-    <link rel="shortcut icon" href="/favicon.ico?v=mm2" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=mm2" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=mm2" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=mm2" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=mm2" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=mm3" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=mm3" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=mm3" />
+    <link rel="icon" href="/favicon.ico?v=mm3" sizes="any" />
+    <link rel="shortcut icon" href="/favicon.ico?v=mm3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=mm3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet" />
