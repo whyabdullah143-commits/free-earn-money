@@ -18,6 +18,7 @@ const AdminPanel = lazy(() => import('@/src/components/AdminPanel').then((m) => 
 const AdminLoginView = lazy(() => import('@/src/components/AdminLoginView').then((m) => ({ default: m.AdminLoginView })));
 const DashboardView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.DashboardView })));
 const DepositView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.DepositView })));
+const EarningsView = lazy(() => import('@/src/components/EarningsView').then((m) => ({ default: m.EarningsView })));
 const HelpCenterView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.HelpCenterView })));
 const LegalView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.LegalView })));
 const NotificationsView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.NotificationsView })));
@@ -26,6 +27,7 @@ const ProfileSettingsView = lazy(() => import('@/src/components/UserViews').then
 const TransactionsView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.TransactionsView })));
 const WalletView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.WalletView })));
 const WithdrawalView = lazy(() => import('@/src/components/UserViews').then((m) => ({ default: m.WithdrawalView })));
+const VerificationPageView = lazy(() => import('@/src/components/KycVerificationSection').then((m) => ({ default: m.VerificationPageView })));
 
 const ADMIN_SESSION_KEY = 'fem_admin_session_uid';
 
@@ -166,6 +168,8 @@ const AppContent: React.FC = () => {
     switch (route) {
       case 'plans':
         return <PlansView />;
+      case 'earnings':
+        return <EarningsView />;
       case 'deposit':
         return <DepositView />;
       case 'withdrawal':
@@ -178,6 +182,8 @@ const AppContent: React.FC = () => {
         return <ReferInviteView />;
       case 'profile':
         return <ProfileSettingsView />;
+      case 'verification':
+        return <VerificationPageView />;
       case 'help':
         return <HelpCenterView />;
       case 'notifications':
@@ -198,10 +204,10 @@ const AppContent: React.FC = () => {
         <AnimatePresence mode="wait">
           <motion.div
             key={route}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             {renderUserView()}
           </motion.div>
@@ -222,7 +228,15 @@ export default function App() {
           </div>
           <GlobalTouchEffects />
           <OfflineIndicator />
-          <Toaster position="top-right" richColors closeButton />
+          <Toaster
+            position="top-right"
+            richColors
+            closeButton
+            toastOptions={{
+              className: 'mm-glass-toast',
+              duration: 4200,
+            }}
+          />
         </AppProvider>
       </MotionConfig>
     </ErrorBoundary>

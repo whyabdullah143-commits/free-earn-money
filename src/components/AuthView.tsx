@@ -4,7 +4,7 @@ import { Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useApp } from '@/src/context/AppContext';
 import { APP_LOGO_SRC, WALLET_HERO_SRC } from '@/src/data/defaults';
 import { safeUrl } from '@/src/lib/utils';
-import { Button, Card, Input, Label } from '@/src/components/ui/primitives';
+import { Button, Card, Dialog, Input, Label } from '@/src/components/ui/primitives';
 
 export const AuthView: React.FC = () => {
   const {
@@ -32,6 +32,7 @@ export const AuthView: React.FC = () => {
   const [showPwd, setShowPwd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,13 +97,16 @@ export const AuthView: React.FC = () => {
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-transparent flex flex-col lg:flex-row">
       {/* Left Brand Showcase */}
-      <div className="lg:w-1/2 bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue text-white p-5 sm:p-8 lg:p-14 flex flex-col justify-between gap-8 lg:gap-10">
-        <div className="flex items-center justify-between gap-2">
+      <div className="lg-hero-glass lg:w-1/2 bg-gradient-to-br from-admin-navy via-light-primary to-royal-blue text-white p-5 sm:p-8 lg:p-14 flex flex-col justify-between gap-8 lg:gap-10">
+        <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <img
+            <motion.img
+              initial={{ opacity: 0, scale: 0.88 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               src={safeUrl(settings.logoUrl) || APP_LOGO_SRC}
               alt="Money Mizaaj Logo"
-              className="w-12 h-12 rounded-full object-contain drop-shadow-md shrink-0"
+              className="w-12 h-12 rounded-full object-contain drop-shadow-md shrink-0 ring-2 ring-white/20"
               referrerPolicy="no-referrer"
             />
             <span className="font-headline text-title-md font-bold tracking-tight truncate">
@@ -232,7 +236,14 @@ export const AuthView: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <motion.form
+            key={mode}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            onSubmit={handleSubmit}
+            className="space-y-4"
+          >
             {mode === 'register' && (
               <>
                 <div className="space-y-1.5">
@@ -353,7 +364,29 @@ export const AuthView: React.FC = () => {
                     className="mt-0.5 rounded border-light-outline-variant"
                   />
                   <span>
-                    I accept the Terms &amp; Conditions and Privacy Policy of Money Mizaaj.
+                    I accept the{' '}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalModal('terms');
+                      }}
+                      className="text-light-primary dark:text-sky-blue font-label hover:underline cursor-pointer"
+                    >
+                      Terms &amp; Conditions
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalModal('privacy');
+                      }}
+                      className="text-light-primary dark:text-sky-blue font-label hover:underline cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>{' '}
+                    of Money Mizaaj.
                   </span>
                 </label>
               </>
@@ -368,7 +401,7 @@ export const AuthView: React.FC = () => {
                 ? 'Create Account'
                 : 'Send Recovery Link'}
             </Button>
-          </form>
+          </motion.form>
 
           {mode === 'login' && (
             <div className="flex flex-col items-center gap-2 pt-1">
@@ -421,6 +454,22 @@ export const AuthView: React.FC = () => {
         </Card>
         </motion.div>
       </div>
+
+      <Dialog
+        open={legalModal !== null}
+        onClose={() => setLegalModal(null)}
+        title={legalModal === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}
+        description={legalModal === 'terms' ? 'Money Mizaaj platform rules and disclosures.' : 'How Money Mizaaj protects and processes your data.'}
+      >
+        <div className="space-y-4">
+          <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant rounded-xl bg-light-surface-container/60 dark:bg-dark-surface-container p-4">
+            {legalModal === 'terms' ? settings.termsText : settings.privacyText}
+          </div>
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setLegalModal(null)}>Close</Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 };

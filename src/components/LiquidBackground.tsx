@@ -4,33 +4,78 @@ import React, { useEffect, useRef } from 'react';
  * Lightweight, GPU-accelerated Liquid Glass ambient background with:
  * - Animated multi-stop mesh gradient
  * - Morphing liquid blobs + subtle scroll parallax (zero React re-renders)
- * - Soft glass wave band & minimal ambient particles
- * Strictly pointer-events: none and disabled under prefers-reduced-motion.
+ * - Desktop mouse-follow spotlight (active only in full animation mode)
+ * - Automatic animation pause when browser tab is hidden
+ * Strictly pointer-events: none and disabled under reduced motion / reduced mode.
  */
 export const LiquidBackground: React.FC = () => {
   const parallaxRef = useRef<HTMLDivElement | null>(null);
+  const spotlightRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const el = parallaxRef.current;
-    if (!el || typeof window === 'undefined') return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (reduced.matches) return;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const getMode = () => root.dataset.animationMode || 'balanced';
+    const isMotionAllowed = () => !reducedQuery.matches && getMode() !== 'reduced';
 
-    let rafId = 0;
+    // Pause all ambient CSS animations whenever the browser tab is hidden
+    const onVisibility = () => {
+      root.classList.toggle('mm-tab-hidden', document.hidden);
+    };
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+
+    // Scroll parallax (GPU transform only, zero re-renders)
+    const parallaxEl = parallaxRef.current;
+    let scrollRaf = 0;
     const updateParallax = () => {
-      rafId = 0;
-      const offset = Math.min(window.scrollY * 0.08, 48);
-      el.style.transform = `translate3d(0, ${-offset}px, 0)`;
+      scrollRaf = 0;
+      if (!parallaxEl || !isMotionAllowed() || document.hidden) return;
+      const offset = Math.min(window.scrollY * 0.07, 44);
+      parallaxEl.style.transform = `translate3d(0, ${-offset}px, 0)`;
     };
-
     const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(updateParallax);
+      if (!isMotionAllowed() || document.hidden) return;
+      if (!scrollRaf) scrollRaf = window.requestAnimationFrame(updateParallax);
     };
-
     window.addEventListener('scroll', onScroll, { passive: true });
+
+    // Desktop mouse-follow ambient spotlight (active only in 'full' mode)
+    const spotlightEl = spotlightRef.current;
+    let spotRaf = 0;
+    let spotX = window.innerWidth * 0.5;
+    let spotY = window.innerHeight * 0.35;
+    const flushSpotlight = () => {
+      spotRaf = 0;
+      if (!spotlightEl) return;
+      spotlightEl.style.transform = `translate3d(${spotX}px, ${spotY}px, 0)`;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!spotlightEl || e.pointerType !== 'mouse' || document.hidden) return;
+      if (reducedQuery.matches || getMode() !== 'full') {
+        spotlightEl.dataset.active = 'false';
+        return;
+      }
+      spotX = e.clientX;
+      spotY = e.clientY;
+      spotlightEl.dataset.active = 'true';
+      if (!spotRaf) spotRaf = window.requestAnimationFrame(flushSpotlight);
+    };
+    const onPointerLeave = () => {
+      if (spotlightEl) spotlightEl.dataset.active = 'false';
+    };
+    document.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', onPointerLeave, { passive: true });
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('scroll', onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerleave', onPointerLeave);
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      if (spotRaf) window.cancelAnimationFrame(spotRaf);
+      root.classList.remove('mm-tab-hidden');
     };
   }, []);
 
@@ -41,6 +86,9 @@ export const LiquidBackground: React.FC = () => {
     >
       {/* Multi-stop adaptive mesh gradient */}
       <div className="absolute inset-0 lg-bg-mesh transition-colors duration-500" />
+
+      {/* Desktop mouse-follow ambient spotlight (styled off outside full mode) */}
+      <div ref={spotlightRef} className="mm-spotlight-orb hidden md:block" data-active="false" />
 
       {/* Subtle scroll-parallax liquid layer */}
       <div ref={parallaxRef} className="absolute -inset-12">

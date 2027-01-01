@@ -12,6 +12,22 @@
           'https://' + window.location.host + window.location.pathname + window.location.search + window.location.hash
         );
       }
+      try {
+        var mmTheme = localStorage.getItem('fem_theme');
+        if (mmTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+        var mmAnim = localStorage.getItem('mm_animation_mode');
+        if (mmAnim === 'full' || mmAnim === 'balanced' || mmAnim === 'reduced') {
+          document.documentElement.dataset.animationMode = mmAnim;
+        } else if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.dataset.animationMode = 'reduced';
+        } else {
+          document.documentElement.dataset.animationMode = 'balanced';
+        }
+      } catch (e) {
+        document.documentElement.dataset.animationMode = 'balanced';
+      }
     </script>
     <title>Refer &amp; Invite — Money Mizaaj</title>
     <meta name="description" content="Invite friends, share your unique referral code or QR link, and track your referral network and earnings in Money Mizaaj." />
@@ -20,7 +36,8 @@
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://moneymizaaj.site/assets/aistudio/Money_Mizaaj_circular_fintech_badge_271d39a1.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#2563EB" />
+    <meta name="theme-color" content="#F0F6FF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080F1D" media="(prefers-color-scheme: dark)" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="mobile-web-app-capable" content="yes" />

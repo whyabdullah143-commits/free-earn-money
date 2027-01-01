@@ -14,8 +14,12 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
+  Download,
+  Eye,
   Gift,
   Layers,
   Lock,
@@ -25,6 +29,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Sun,
   Upload,
   X,
@@ -35,14 +40,18 @@ import { DEFAULT_FAQS, PLAN_STARTER_SRC, WALLET_HERO_SRC } from '@/src/data/defa
 import {
   compressScreenshotToDataUrl,
   copyTextSafe,
-  formatCountdown,
   formatKarachiDate,
   formatKarachiDay,
+  formatKarachiDayKey,
   formatPKR,
   getNextClaimTimestamp,
   safeUrl,
+  sanitizeFilename,
+  toEpochMs,
 } from '@/src/lib/utils';
+import type { AnimationMode, TransactionRecord, WithdrawalReceiptRecord, WithdrawalRecord } from '@/src/types';
 import { AnimatedBalance } from '@/src/components/AnimatedCounter';
+import { KycVerificationSection } from '@/src/components/KycVerificationSection';
 import {
   Button,
   Card,
@@ -63,6 +72,8 @@ export const DashboardView: React.FC = () => {
     transactions,
     earnings,
     announcements,
+    kycStatus,
+    openProfileVerification,
     setRoute,
   } = useApp();
 
@@ -91,6 +102,38 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      {kycStatus !== 'verified' && (
+        <div
+          className={`rounded-xl border px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm ${
+            kycStatus === 'pending'
+              ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800 text-orange-950 dark:text-orange-100'
+              : kycStatus === 'rejected'
+              ? 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-950 dark:text-red-100'
+              : 'bg-light-secondary-container/70 dark:bg-dark-secondary-container/60 border-royal-blue/30 text-light-on-secondary-container dark:text-blue-100'
+          }`}
+        >
+          <div className="min-w-0">
+            <span className="font-label mr-2">
+              {kycStatus === 'pending'
+                ? 'Verification Under Review:'
+                : kycStatus === 'rejected'
+                ? 'Verification Rejected:'
+                : 'Account Unverified:'}
+            </span>
+            <span className="text-xs sm:text-sm">
+              {kycStatus === 'pending'
+                ? 'Your identity verification request is currently under review by an administrator.'
+                : kycStatus === 'rejected'
+                ? 'Your request was rejected. Review the reason and resubmit to activate plans.'
+                : 'Verify your identity to activate earning plans and unlock eligible features.'}
+            </span>
+          </div>
+          <Button size="sm" variant={kycStatus === 'pending' ? 'outline' : 'primary'} onClick={openProfileVerification}>
+            {kycStatus === 'pending' ? 'View Status' : kycStatus === 'rejected' ? 'Resubmit Verification' : 'Verify Now'}
+          </Button>
+        </div>
+      )}
+
       {activeAnnouncement && (
         <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-sm text-light-on-secondary-container dark:text-blue-100">
           <div>
@@ -212,8 +255,8 @@ export const DashboardView: React.FC = () => {
                 Live daily claim records (PKR)
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setRoute('plans')}>
-              Claim center
+            <Button variant="ghost" size="sm" onClick={() => setRoute('earnings')}>
+              Earnings center
             </Button>
           </div>
           <div className="h-64 w-full">
@@ -400,95 +443,78 @@ export const WalletView: React.FC = () => {
 
 // ─── 3. Plans View ────────────────────────────────────────────────────────────
 export const PlansView: React.FC = () => {
-  const { plans, userPlans, wallet, purchaseDemoPlan, claimPlanEarnings } = useApp();
+  const { plans, userPlans, wallet, purchaseDemoPlan, kycStatus, openProfileVerification, setRoute } = useApp();
   const [confirmPlan, setConfirmPlan] = useState<typeof plans[0] | null>(null);
+  const [verifyPromptOpen, setVerifyPromptOpen] = useState(false);
   const [flippedPlanId, setFlippedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const handlePlanSelect = (plan: typeof plans[0]) => {
+    if (kycStatus !== 'verified') {
+      setVerifyPromptOpen(true);
+      return;
+    }
+    setConfirmPlan(plan);
+  };
 
   const activeUserPlan = userPlans.find((u) => u.status === 'active');
-  const nextClaimMs = activeUserPlan ? getNextClaimTimestamp(activeUserPlan) : 0;
-  const remainingMs = Math.max(0, nextClaimMs - nowMs);
-  const canClaimNow = Boolean(activeUserPlan) && remainingMs === 0;
-
-  useEffect(() => {
-    if (!activeUserPlan || remainingMs <= 0) return;
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [activeUserPlan?.id, nextClaimMs, remainingMs > 0]);
+  const pastUserPlans = useMemo(
+    () =>
+      userPlans
+        .filter((u) => u.status !== 'active')
+        .sort((a, b) => toEpochMs(b.replacedAt || b.updatedAt || b.createdAt) - toEpochMs(a.replacedAt || a.updatedAt || a.createdAt)),
+    [userPlans],
+  );
+  const isReplacing = Boolean(activeUserPlan && confirmPlan && activeUserPlan.planId !== confirmPlan.id);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 text-sm text-light-on-secondary-container dark:text-blue-100">
-        <strong>Plan Rules:</strong> One active plan per account, no repeat purchase of the same plan, and earnings can be claimed once every <strong>24 hours</strong> with your original plan terms preserved.
+        <strong>Single Active Plan Rule:</strong> You can have only <strong>one active earning plan</strong> at a time. Purchasing a new plan replaces your previous plan after confirmation, stops future earnings on the old plan, preserves your history, and starts a fresh <strong>24-hour</strong> claim timer on the dedicated <strong>Earnings</strong> page.
       </div>
 
       {activeUserPlan && (
-        <Card className="p-6 border-2 border-royal-blue/40 space-y-4">
+        <Card className="p-5 sm:p-6 border-2 border-royal-blue/40 bg-light-surface-container-lowest dark:bg-dark-surface-container-low space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <span className="text-xs font-label text-light-primary dark:text-sky-blue">
-                Active Plan (v{activeUserPlan.planVersion})
+                Current Active Plan (v{activeUserPlan.planVersion}) · Active Count: 1
               </span>
               <h3 className="font-headline text-headline-md">{activeUserPlan.planName}</h3>
               <p className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Claimed {activeUserPlan.claimedDays} / {activeUserPlan.durationDays} days · Total claimed:{' '}
+                Claimed {activeUserPlan.claimedDays} / {activeUserPlan.durationDays} days · Daily earning:{' '}
+                <span className="font-mono">{formatPKR(activeUserPlan.dailyEarning)}</span> · Total claimed:{' '}
                 <span className="font-mono">{formatPKR(activeUserPlan.totalClaimedAmount)}</span>
               </p>
             </div>
             <Button
-              className="w-full sm:w-auto justify-center font-mono tabular-nums"
-              variant={canClaimNow ? 'primary' : 'secondary'}
-              disabled={busy || !canClaimNow}
-              onClick={async () => {
-                if (!canClaimNow) return;
-                setBusy(true);
-                try {
-                  const ok = await claimPlanEarnings(activeUserPlan);
-                  if (ok) setNowMs(Date.now());
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              className="w-full sm:w-auto justify-center"
+              onClick={() => setRoute('earnings')}
             >
-              {canClaimNow ? (
-                <>
-                  <Gift className="w-4 h-4" />
-                  Daily Claim ({formatPKR(activeUserPlan.dailyEarning)})
-                </>
-              ) : (
-                <>
-                  <Clock className="w-4 h-4" />
-                  Next Claim in {formatCountdown(remainingMs)}
-                </>
-              )}
+              <Clock className="w-4 h-4" />
+              Open Earnings &amp; Claim
             </Button>
           </div>
           <div className="w-full h-3 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden p-0.5">
             <div
               className="lg-progress-bar h-full rounded-full transition-all duration-700 ease-out"
               style={{
-                width: `${Math.min(100, (activeUserPlan.claimedDays / activeUserPlan.durationDays) * 100)}%`,
+                width: `${Math.min(100, (activeUserPlan.claimedDays / Math.max(1, activeUserPlan.durationDays)) * 100)}%`,
               }}
             />
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span>Start: {formatKarachiDay(activeUserPlan.startDate)}</span>
             <span>End: {formatKarachiDay(activeUserPlan.endDate)}</span>
-            <span className={canClaimNow ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'font-mono'}>
-              {canClaimNow
-                ? 'Next Claim: Ready now!'
-                : `Next Claim: ${formatKarachiDate(new Date(nextClaimMs))} (${formatCountdown(remainingMs)})`}
-            </span>
+            <span>Next Eligible: {formatKarachiDate(new Date(getNextClaimTimestamp(activeUserPlan)))}</span>
           </div>
         </Card>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {plans.filter((p) => p.status === 'active').map((plan) => {
-          const owned = userPlans.some((up) => up.planId === plan.id);
+          const isCurrentActive = activeUserPlan?.planId === plan.id;
+          const canReplace = Boolean(activeUserPlan && !isCurrentActive);
           const isFlipped = flippedPlanId === plan.id;
           return (
             <div key={plan.id} className="lg-flip-scene">
@@ -508,10 +534,10 @@ export const PlansView: React.FC = () => {
                       <div>
                         <h3 className="font-headline text-headline-sm">{plan.name}</h3>
                         <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Active Plan · Version {plan.version}
+                          Plan Catalog · Version {plan.version}
                         </p>
                       </div>
-                      <StatusText status={owned ? 'active' : 'open'} />
+                      <StatusText status={isCurrentActive ? 'active' : 'open'} />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-sm">
@@ -547,14 +573,14 @@ export const PlansView: React.FC = () => {
 
                     <div className="flex gap-2">
                       <Button
-                        disabled={owned || !!activeUserPlan}
-                        onClick={() => setConfirmPlan(plan)}
+                        disabled={isCurrentActive}
+                        onClick={() => handlePlanSelect(plan)}
                         className="flex-1"
                       >
-                        {owned
-                          ? 'Already Purchased'
-                          : activeUserPlan
-                          ? 'Active Plan In Progress'
+                        {isCurrentActive
+                          ? 'Active Now'
+                          : canReplace
+                          ? `Replace (${formatPKR(plan.price)})`
                           : `Activate (${formatPKR(plan.price)})`}
                       </Button>
                       <Button
@@ -579,7 +605,7 @@ export const PlansView: React.FC = () => {
                         </span>
                         <h3 className="font-headline text-headline-sm">{plan.name}</h3>
                       </div>
-                      <StatusText status={owned ? 'active' : 'open'} />
+                      <StatusText status={isCurrentActive ? 'active' : 'open'} />
                     </div>
                     <div className="space-y-2 text-sm border-y border-light-outline-variant/50 dark:border-dark-outline-variant/60 py-3">
                       <div className="flex justify-between">
@@ -606,11 +632,15 @@ export const PlansView: React.FC = () => {
                   </div>
                   <div className="flex gap-2">
                     <Button
-                      disabled={owned || !!activeUserPlan}
-                      onClick={() => setConfirmPlan(plan)}
+                      disabled={isCurrentActive}
+                      onClick={() => handlePlanSelect(plan)}
                       className="flex-1"
                     >
-                      {owned ? 'Already Purchased' : activeUserPlan ? 'Active Plan In Progress' : `Activate (${formatPKR(plan.price)})`}
+                      {isCurrentActive
+                        ? 'Active Now'
+                        : canReplace
+                        ? `Replace (${formatPKR(plan.price)})`
+                        : `Activate (${formatPKR(plan.price)})`}
                     </Button>
                     <Button variant="secondary" onClick={() => setFlippedPlanId(null)}>
                       Back
@@ -623,17 +653,64 @@ export const PlansView: React.FC = () => {
         })}
       </div>
 
+      {pastUserPlans.length > 0 && (
+        <Card className="p-4 sm:p-6 space-y-4">
+          <h3 className="font-headline text-headline-sm">Previous Plan History ({pastUserPlans.length})</h3>
+          <div className="space-y-2.5">
+            {pastUserPlans.map((up) => (
+              <div
+                key={up.id}
+                className="p-3.5 rounded-xl bg-light-surface-container/60 dark:bg-dark-surface-container flex flex-wrap items-center justify-between gap-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-label">
+                    {up.planName}{' '}
+                    <span className="text-xs font-mono text-light-on-surface-variant">(v{up.planVersion})</span>
+                  </p>
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Started {formatKarachiDay(up.startDate)} · Claimed {up.claimedDays}/{up.durationDays} days · Earned {formatPKR(up.totalClaimedAmount)}
+                  </p>
+                  {up.status === 'replaced' && (
+                    <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                      Replaced by <strong>{up.replacedByPlanName || 'a newer plan'}</strong>
+                      {up.replacedAt ? ` on ${formatKarachiDate(up.replacedAt)}` : ''}
+                    </p>
+                  )}
+                </div>
+                <StatusText status={up.status} />
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <Dialog
         open={!!confirmPlan}
-        onClose={() => setConfirmPlan(null)}
-        title={`Activate ${confirmPlan?.name || ''}?`}
-        description={`Available balance: ${formatPKR(wallet?.availableBalance ?? 0)}.`}
+        onClose={() => {
+          if (!busy) setConfirmPlan(null);
+        }}
+        title={isReplacing ? `Replace ${activeUserPlan?.planName} with ${confirmPlan?.name}?` : `Activate ${confirmPlan?.name || ''}?`}
+        description={`Available balance: ${formatPKR(wallet?.availableBalance ?? 0)} · Required: ${formatPKR(confirmPlan?.price ?? 0)}.`}
       >
-        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-4">
-          {confirmPlan?.disclosedTerms}
-        </p>
-        <div className="flex justify-end gap-3">
-          <Button variant="secondary" onClick={() => setConfirmPlan(null)}>
+        {isReplacing ? (
+          <div className="space-y-3 mb-5 text-sm">
+            <div className="rounded-xl border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 p-3.5 text-orange-950 dark:text-orange-100">
+              Replacing your current plan will deactivate its future earnings. Only your newly activated plan will generate new earnings. Please review the applicable refund and previously accrued earnings conditions before continuing.
+            </div>
+            <div className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container p-3 text-xs space-y-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p><strong>Current Plan:</strong> {activeUserPlan?.planName} (will be marked <em>Replaced</em>)</p>
+              <p><strong>New Plan:</strong> {confirmPlan?.name} ({formatPKR(confirmPlan?.dailyEarning ?? 0)}/day for {confirmPlan?.durationDays} days)</p>
+              <p><strong>Refund Policy:</strong> Previously paid activation amount for {activeUserPlan?.planName} is non-refundable once activated.</p>
+              <p><strong>Claimed Earnings:</strong> All {formatPKR(activeUserPlan?.totalClaimedAmount ?? 0)} already claimed stays safely in your wallet.</p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-4">
+            {confirmPlan?.disclosedTerms}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" disabled={busy} onClick={() => setConfirmPlan(null)}>
             Cancel
           </Button>
           <Button
@@ -642,15 +719,44 @@ export const PlansView: React.FC = () => {
               if (!confirmPlan) return;
               setBusy(true);
               try {
-                await purchaseDemoPlan(confirmPlan);
-                setConfirmPlan(null);
+                const ok = await purchaseDemoPlan(confirmPlan);
+                if (ok) setConfirmPlan(null);
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Confirm Activation
+            {busy ? 'Activating...' : 'Confirm & Activate New Plan'}
           </Button>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={verifyPromptOpen}
+        onClose={() => setVerifyPromptOpen(false)}
+        title="Account Verification Required"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {kycStatus === 'pending'
+              ? 'Your account verification is currently under review.'
+              : 'You must verify your account before purchasing or activating an earning plan.'}
+          </p>
+          <div className="flex justify-end gap-2.5">
+            <Button variant="secondary" onClick={() => setVerifyPromptOpen(false)}>
+              Cancel
+            </Button>
+            {kycStatus !== 'pending' && (
+              <Button
+                onClick={() => {
+                  setVerifyPromptOpen(false);
+                  openProfileVerification();
+                }}
+              >
+                Verify Account
+              </Button>
+            )}
+          </div>
         </div>
       </Dialog>
     </div>
@@ -883,6 +989,11 @@ export const DepositView: React.FC = () => {
                   </p>
                   <p className="font-label truncate">Name: {selectedMethod.accountTitle}</p>
                   <p className="font-mono text-mono-md break-all">Number: {selectedMethod.accountNumber}</p>
+                  {selectedMethod.processingTime && (
+                    <p className="text-xs text-royal-blue dark:text-sky-blue">
+                      Processing Time: {selectedMethod.processingTime}
+                    </p>
+                  )}
                   {selectedMethod.instructions && (
                     <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
                       {selectedMethod.instructions}
@@ -1044,6 +1155,16 @@ export const DepositView: React.FC = () => {
                     <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {formatKarachiDate(d.createdAt)}
                     </p>
+                    {d.status === 'rejected' && (d.rejectionReason || d.adminNote) && (
+                      <p className="text-xs text-light-error dark:text-red-300 mt-1 break-words">
+                        Reason: {d.rejectionReason || d.adminNote}
+                      </p>
+                    )}
+                    {d.status === 'approved' && d.referenceId && (
+                      <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-0.5 truncate">
+                        Ref: {d.referenceId}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono font-semibold text-sm">{formatPKR(d.amount)}</p>
@@ -1061,13 +1182,20 @@ export const DepositView: React.FC = () => {
 
 // ─── 5. Withdrawal View ───────────────────────────────────────────────────────
 export const WithdrawalView: React.FC = () => {
-  const { paymentMethods, withdrawals, wallet, settings, submitWithdrawal } = useApp();
+  const { paymentMethods, withdrawals, wallet, settings, submitWithdrawal, getWithdrawalReceipt } = useApp();
   const wdMethods = paymentMethods.filter((m) => m.kind === 'withdrawal' && m.enabled);
   const [selectedId, setSelectedId] = useState(wdMethods[0]?.id || '');
   const [holderName, setHolderName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [amount, setAmount] = useState('100');
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [receiptModal, setReceiptModal] = useState<{
+    wd: WithdrawalRecord;
+    loading: boolean;
+    receipt: WithdrawalReceiptRecord | null;
+    error: string;
+  } | null>(null);
 
   const selectedMethod = wdMethods.find((m) => m.id === selectedId) || wdMethods[0];
   const effectiveMinWd = Math.max(
@@ -1090,9 +1218,27 @@ export const WithdrawalView: React.FC = () => {
   const parsedAmount = Math.max(0, Number(amount) || 0);
   const feeAmount = Number(((parsedAmount * settings.withdrawalFeePercent) / 100).toFixed(2));
   const netAmount = Math.max(0, Number((parsedAmount - feeAmount).toFixed(2)));
+  const remainingAfter = Math.max(0, Number(((wallet?.availableBalance ?? 0) - parsedAmount).toFixed(2)));
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleOpenConfirm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedMethod) return;
+    if (parsedAmount < effectiveMinWd) {
+      toast.error(`Minimum withdrawal for ${selectedMethod.label} is ${formatPKR(effectiveMinWd)}.`);
+      return;
+    }
+    if (parsedAmount > effectiveMaxWd) {
+      toast.error(`Maximum withdrawal for ${selectedMethod.label} is ${formatPKR(effectiveMaxWd)}.`);
+      return;
+    }
+    if (parsedAmount > (wallet?.availableBalance ?? 0)) {
+      toast.error('Withdrawal amount exceeds your available balance.');
+      return;
+    }
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmSubmit = async () => {
     if (!selectedMethod) return;
     setBusy(true);
     try {
@@ -1103,30 +1249,40 @@ export const WithdrawalView: React.FC = () => {
         amount: parsedAmount,
       });
       if (ok) {
-        // Immediately clear raw account inputs so nothing persists in UI memory
         setHolderName('');
         setAccountNumber('');
+        setConfirmOpen(false);
       }
     } finally {
       setBusy(false);
     }
   };
 
+  const openReceipt = async (wd: WithdrawalRecord) => {
+    setReceiptModal({ wd, loading: true, receipt: null, error: '' });
+    const receipt = await getWithdrawalReceipt(wd.id);
+    if (receipt) {
+      setReceiptModal({ wd, loading: false, receipt, error: '' });
+    } else {
+      setReceiptModal({ wd, loading: false, receipt: null, error: 'Payment receipt not available for this payout.' });
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container/70 border border-royal-blue/25 p-4 text-sm text-light-on-secondary-container dark:text-blue-100">
-        <strong>Security Policy:</strong> Requested amount is deducted from your balance immediately and automatically refunded if rejected. Account numbers are masked in your history and shared privately with <strong>Admin only</strong> to process your payout. Fee: {settings.withdrawalFeePercent}% · Limits ({selectedMethod?.label || 'Withdrawal'}): <strong>{formatPKR(effectiveMinWd)} – {formatPKR(effectiveMaxWd)}</strong>.
+        <strong>Security Policy:</strong> Requested amount is deducted immediately and automatically refunded if rejected. Account numbers are masked in your history and shared privately with <strong>Admin only</strong> to process your payout. Fee: {settings.withdrawalFeePercent}% · Limits ({selectedMethod?.label || 'Withdrawal'}): <strong>{formatPKR(effectiveMinWd)} – {formatPKR(effectiveMaxWd)}</strong>.
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <Card className="lg:col-span-7 p-4 sm:p-6 space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="font-headline text-headline-sm">Request Withdrawal</h3>
             <span className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Available: {formatPKR(wallet?.availableBalance ?? 0)}
             </span>
           </div>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleOpenConfirm} className="space-y-4">
             <div className="space-y-2">
               <Label>Payment Method</Label>
               {wdMethods.length === 0 ? (
@@ -1154,6 +1310,11 @@ export const WithdrawalView: React.FC = () => {
                   ))}
                 </div>
               )}
+              {selectedMethod?.processingTime && (
+                <p className="text-xs text-royal-blue dark:text-sky-blue pt-0.5">
+                  Processing Time: {selectedMethod.processingTime}
+                </p>
+              )}
               {selectedMethod?.instructions && (
                 <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-0.5">
                   {selectedMethod.instructions}
@@ -1173,7 +1334,7 @@ export const WithdrawalView: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="wd-account">Account Number</Label>
+              <Label htmlFor="wd-account">Complete Account Number</Label>
               <Input
                 id="wd-account"
                 required
@@ -1205,7 +1366,7 @@ export const WithdrawalView: React.FC = () => {
 
             <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-4 space-y-2 text-sm">
               <div className="flex justify-between">
-                <span>Requested Amount</span>
+                <span>Withdrawal Amount</span>
                 <span className="font-mono">{formatPKR(parsedAmount)}</span>
               </div>
               <div className="flex justify-between text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1216,10 +1377,14 @@ export const WithdrawalView: React.FC = () => {
                 <span>Net Receiving Amount</span>
                 <span className="font-mono text-royal-blue dark:text-sky-blue">{formatPKR(netAmount)}</span>
               </div>
+              <div className="flex justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span>Remaining Available Balance</span>
+                <span className="font-mono">{formatPKR(remainingAfter)}</span>
+              </div>
             </div>
 
             <Button type="submit" disabled={busy || !selectedMethod} className="w-full" size="lg">
-              {busy ? 'Reserving funds...' : 'Submit Withdrawal Request'}
+              Review &amp; Submit Withdrawal
             </Button>
           </form>
         </Card>
@@ -1235,9 +1400,9 @@ export const WithdrawalView: React.FC = () => {
               withdrawals.map((w) => (
                 <div
                   key={w.id}
-                  className="p-3.5 rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container flex items-start justify-between gap-3"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-0.5">
                     <p className="font-label text-sm">{w.methodLabel}</p>
                     <p className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {w.accountHolderName} · {w.accountNumberMasked}
@@ -1245,6 +1410,28 @@ export const WithdrawalView: React.FC = () => {
                     <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Net: {formatPKR(w.netAmount)} · Fee: {formatPKR(w.feeAmount)}
                     </p>
+                    <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {formatKarachiDate(w.createdAt)}
+                    </p>
+                    {w.paymentReference && (
+                      <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                        Ref: {w.paymentReference}
+                      </p>
+                    )}
+                    {w.status === 'rejected' && (w.rejectionReason || w.adminNote) && (
+                      <p className="text-xs text-light-error dark:text-red-300 break-words">
+                        Reason: {w.rejectionReason || w.adminNote} (Refunded)
+                      </p>
+                    )}
+                    {w.receiptName && (
+                      <button
+                        type="button"
+                        onClick={() => openReceipt(w)}
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-label text-royal-blue dark:text-sky-blue hover:underline cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" /> View Payment Receipt
+                      </button>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono font-semibold text-sm">{formatPKR(w.amount)}</p>
@@ -1256,6 +1443,106 @@ export const WithdrawalView: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Pre-Submission Withdrawal Confirmation */}
+      <Dialog
+        open={confirmOpen}
+        onClose={() => {
+          if (!busy) setConfirmOpen(false);
+        }}
+        title="Confirm Withdrawal Request"
+        description="Please verify your payout details and final receiving amount before submitting."
+      >
+        <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-4 space-y-2 text-sm mb-4">
+          <div className="flex justify-between gap-2">
+            <span className="text-light-on-surface-variant">Method</span>
+            <span className="font-label">{selectedMethod?.label}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-light-on-surface-variant">Account Name</span>
+            <span className="font-label">{holderName}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-light-on-surface-variant">Account Number</span>
+            <span className="font-mono break-all">{accountNumber}</span>
+          </div>
+          <div className="flex justify-between gap-2 pt-2 border-t border-light-outline-variant/60">
+            <span className="text-light-on-surface-variant">Withdrawal Amount</span>
+            <span className="font-mono">{formatPKR(parsedAmount)}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-light-on-surface-variant">Withdrawal Fee ({settings.withdrawalFeePercent}%)</span>
+            <span className="font-mono">-{formatPKR(feeAmount)}</span>
+          </div>
+          <div className="flex justify-between gap-2 font-label">
+            <span>Final Amount You Receive</span>
+            <span className="font-mono text-royal-blue dark:text-sky-blue">{formatPKR(netAmount)}</span>
+          </div>
+          <div className="flex justify-between gap-2 text-xs text-light-on-surface-variant">
+            <span>Remaining Available Balance</span>
+            <span className="font-mono">{formatPKR(remainingAfter)}</span>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" disabled={busy} onClick={() => setConfirmOpen(false)}>
+            Cancel
+          </Button>
+          <Button disabled={busy} onClick={handleConfirmSubmit}>
+            {busy ? 'Submitting...' : 'Confirm & Submit'}
+          </Button>
+        </div>
+      </Dialog>
+
+      {/* Withdrawal Receipt Viewer */}
+      <Dialog
+        open={Boolean(receiptModal)}
+        onClose={() => setReceiptModal(null)}
+        title="Withdrawal Payment Receipt"
+        description={
+          receiptModal
+            ? `${receiptModal.wd.methodLabel} · ${formatPKR(receiptModal.wd.netAmount)} net · ${formatKarachiDate(receiptModal.wd.reviewedAt || receiptModal.wd.updatedAt)}`
+            : ''
+        }
+      >
+        {receiptModal && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-light-outline-variant/60 bg-light-surface-container dark:bg-dark-surface-container p-3 flex items-center justify-center min-h-[200px]">
+              {receiptModal.loading ? (
+                <p className="text-sm text-light-on-surface-variant">Loading receipt...</p>
+              ) : receiptModal.receipt ? (
+                <img
+                  src={receiptModal.receipt.dataUrl}
+                  alt="Withdrawal payout receipt"
+                  className="max-h-[60vh] w-auto max-w-full rounded-lg object-contain"
+                />
+              ) : (
+                <p className="text-sm text-light-on-surface-variant">{receiptModal.error}</p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              {receiptModal.receipt && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = receiptModal.receipt!.dataUrl;
+                    a.download = `${sanitizeFilename(receiptModal.wd.id, 'receipt')}.jpg`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Download
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setReceiptModal(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 };
@@ -1264,80 +1551,165 @@ export const WithdrawalView: React.FC = () => {
 export const TransactionsView: React.FC = () => {
   const { transactions } = useApp();
   const [filter, setFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
+  const pageSize = 10;
 
-  const filtered = transactions.filter((t) => {
-    const matchType = filter === 'all' || t.type === filter;
-    const matchQuery =
-      !search.trim() ||
-      t.title.toLowerCase().includes(search.toLowerCase()) ||
-      t.reference.toLowerCase().includes(search.toLowerCase());
-    return matchType && matchQuery;
-  });
+  const sorted = useMemo(
+    () => [...transactions].sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt)),
+    [transactions],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sorted.filter((t) => {
+      const matchType = filter === 'all' || t.type === filter;
+      const matchStatus = statusFilter === 'all' || t.status === statusFilter;
+      const matchDate = !dateFilter || formatKarachiDayKey(t.createdAt) === dateFilter;
+      const matchQuery =
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.reference.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q) ||
+        (t.note || '').toLowerCase().includes(q);
+      return matchType && matchStatus && matchDate && matchQuery;
+    });
+  }, [sorted, filter, statusFilter, dateFilter, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const typeLabel = (key: string) => {
+    const labels: Record<string, string> = {
+      all: 'All',
+      deposit: 'Deposits',
+      withdrawal: 'Withdrawals',
+      withdrawal_refund: 'Refunds',
+      earning: 'Plan Earnings',
+      plan_purchase: 'Plan Purchase',
+      plan_replacement: 'Plan Replaced',
+      bonus: 'Bonus',
+      adjustment: 'Adjustments',
+    };
+    return labels[key] || key.replace(/_/g, ' ');
+  };
 
   return (
     <Card className="p-4 sm:p-6 space-y-5 overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-        <div className="relative w-full min-w-0 sm:flex-1 sm:max-w-sm">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant" />
-          <Input
-            placeholder="Search reference or title..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 w-full"
-          />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+          <div className="relative w-full min-w-0 sm:flex-1 sm:max-w-sm">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant" />
+            <Input
+              placeholder="Search reference, ID, or title..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="pl-9 w-full"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full sm:w-36"
+            >
+              <option value="all">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="completed">Completed</option>
+              <option value="rejected">Rejected</option>
+              <option value="refunded">Refunded</option>
+              <option value="replaced">Replaced</option>
+            </Select>
+            <Input
+              type="date"
+              aria-label="Filter by date"
+              value={dateFilter}
+              onChange={(e) => {
+                setDateFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full sm:w-40"
+            />
+            {dateFilter && (
+              <Button size="sm" variant="ghost" onClick={() => setDateFilter('')}>
+                Clear
+              </Button>
+            )}
+          </div>
         </div>
         <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto max-w-full gap-1 p-1 rounded-lg bg-light-surface-container dark:bg-dark-surface-container">
-          {['all', 'deposit', 'withdrawal', 'earning', 'bonus', 'plan_purchase', 'adjustment'].map((key) => (
+          {['all', 'deposit', 'withdrawal', 'withdrawal_refund', 'earning', 'plan_purchase', 'plan_replacement', 'bonus', 'adjustment'].map((key) => (
             <button
               key={key}
               type="button"
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 text-xs font-label rounded-md capitalize cursor-pointer shrink-0 whitespace-nowrap ${
+              onClick={() => {
+                setFilter(key);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 text-xs font-label rounded-md cursor-pointer shrink-0 whitespace-nowrap ${
                 filter === key
                   ? 'bg-white dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
             >
-              {key.replace('_', ' ')}
+              {typeLabel(key)}
             </button>
           ))}
         </div>
       </div>
 
       <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left border-collapse">
+        <table className="w-full min-w-[640px] text-left border-collapse">
           <thead>
             <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <th className="py-3 pr-4">Date</th>
-              <th className="py-3 px-4">Description</th>
+              <th className="py-3 pr-4">Date (PKT)</th>
+              <th className="py-3 px-4">Type / Description</th>
               <th className="py-3 px-4">Reference</th>
               <th className="py-3 px-4 text-right">Amount</th>
-              <th className="py-3 pl-4 text-right">Status</th>
+              <th className="py-3 px-4 text-right">Status</th>
+              <th className="py-3 pl-4 text-right">Details</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 ? (
+            {paged.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-10 text-center text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <td colSpan={6} className="py-10 text-center text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   No matching transactions found.
                 </td>
               </tr>
             ) : (
-              filtered.map((t) => (
+              paged.map((t) => (
                 <tr key={t.id} className="border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-sm">
                   <td className="py-3 pr-4 whitespace-nowrap">{formatKarachiDate(t.createdAt)}</td>
                   <td className="py-3 px-4">
                     <p className="font-label">{t.title}</p>
                     {t.note && <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">{t.note}</p>}
+                    {t.rejectionReason && (
+                      <p className="text-xs text-light-error dark:text-red-300">Reason: {t.rejectionReason}</p>
+                    )}
                   </td>
                   <td className="py-3 px-4 font-mono text-xs">{t.reference}</td>
-                  <td className={`py-3 px-4 text-right font-mono tabular-nums ${t.direction === 'credit' ? 'text-success dark:text-emerald-300' : 'text-light-error dark:text-red-300'}`}>
-                    {t.direction === 'credit' ? '+' : '-'}
-                    {formatPKR(t.amount)}
+                  <td className={`py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap ${t.direction === 'credit' ? 'text-success dark:text-emerald-300' : 'text-light-error dark:text-red-300'}`}>
+                    {t.amount === 0 ? formatPKR(0) : `${t.direction === 'credit' ? '+' : '-'}${formatPKR(t.amount)}`}
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <StatusText status={t.status} />
                   </td>
                   <td className="py-3 pl-4 text-right">
-                    <StatusText status={t.status} />
+                    <Button size="sm" variant="ghost" onClick={() => setSelectedTx(t)}>
+                      <Eye className="w-3.5 h-3.5" /> View
+                    </Button>
                   </td>
                 </tr>
               ))
@@ -1345,6 +1717,101 @@ export const TransactionsView: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      {filtered.length > pageSize && (
+        <div className="flex items-center justify-between gap-2 text-xs text-light-on-surface-variant">
+          <span>
+            Showing {(safePage - 1) * pageSize + 1}–{Math.min(filtered.length, safePage * pageSize)} of {filtered.length}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev
+            </Button>
+            <span className="px-2 font-mono">{safePage}/{totalPages}</span>
+            <Button size="sm" variant="outline" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)}>
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <Dialog
+        open={Boolean(selectedTx)}
+        onClose={() => setSelectedTx(null)}
+        title="Transaction Details"
+        description={selectedTx?.title}
+      >
+        {selectedTx && (
+          <div className="space-y-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-light-on-surface-variant">Transaction ID</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-mono text-xs truncate">{selectedTx.id}</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyTextSafe(selectedTx.id);
+                    if (ok) toast.success('Transaction ID copied.');
+                  }}
+                  className="p-1 rounded hover:bg-light-surface-container cursor-pointer"
+                  aria-label="Copy transaction ID"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-light-on-surface-variant">Reference</span>
+              <span className="font-mono text-xs break-all">{selectedTx.reference}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-light-on-surface-variant">Type</span>
+              <span>{typeLabel(selectedTx.type)}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-light-on-surface-variant">Amount</span>
+              <span className="font-mono font-semibold">{formatPKR(selectedTx.amount)}</span>
+            </div>
+            {typeof selectedTx.previousBalance === 'number' && (
+              <div className="flex justify-between gap-2">
+                <span className="text-light-on-surface-variant">Previous Balance</span>
+                <span className="font-mono">{formatPKR(selectedTx.previousBalance)}</span>
+              </div>
+            )}
+            {typeof selectedTx.updatedBalance === 'number' && (
+              <div className="flex justify-between gap-2">
+                <span className="text-light-on-surface-variant">Updated Balance</span>
+                <span className="font-mono">{formatPKR(selectedTx.updatedBalance)}</span>
+              </div>
+            )}
+            {selectedTx.paymentMethod && (
+              <div className="flex justify-between gap-2">
+                <span className="text-light-on-surface-variant">Payment Method</span>
+                <span>{selectedTx.paymentMethod}</span>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
+              <span className="text-light-on-surface-variant">Status</span>
+              <StatusText status={selectedTx.status} />
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-light-on-surface-variant">Date &amp; Time (PKT)</span>
+              <span>{formatKarachiDate(selectedTx.createdAt)}</span>
+            </div>
+            {selectedTx.note && (
+              <div className="pt-2 border-t border-light-outline-variant/60">
+                <p className="text-xs text-light-on-surface-variant">Description</p>
+                <p className="text-sm">{selectedTx.note}</p>
+              </div>
+            )}
+            {selectedTx.rejectionReason && (
+              <div className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-xs text-light-error dark:text-red-200">
+                <strong>Rejection Reason:</strong> {selectedTx.rejectionReason}
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
     </Card>
   );
 };
@@ -1416,6 +1883,8 @@ export const ProfileSettingsView: React.FC = () => {
     userPlans,
     theme,
     toggleTheme,
+    animationMode,
+    setAnimationMode,
     updateUserProfile,
     changeUserPassword,
     logout,
@@ -1438,7 +1907,9 @@ export const ProfileSettingsView: React.FC = () => {
   const activePlan = userPlans.find((up) => up.status === 'active');
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="space-y-6">
+      <KycVerificationSection />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <Card className="lg:col-span-5 p-4 sm:p-6 space-y-4">
         <h3 className="font-headline text-headline-sm">Account Overview</h3>
         <div className="space-y-3 text-sm">
@@ -1529,6 +2000,80 @@ export const ProfileSettingsView: React.FC = () => {
             <Button type="submit" variant="secondary">Update Password</Button>
           </form>
         </Card>
+
+        <Card className="p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-headline text-headline-sm flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-royal-blue dark:text-sky-blue" />
+                Animation Effects
+              </h3>
+              <p className="mt-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Customize glass lighting, background motion, and touch ripples for comfort or battery savings. System reduced-motion preferences are respected automatically.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Animation Effects">
+            {(
+              [
+                {
+                  id: 'full',
+                  label: 'Full Effects',
+                  desc: 'Ambient spotlight, 3D hover tilt, light sweeps, and glass ripples.',
+                },
+                {
+                  id: 'balanced',
+                  label: 'Balanced Effects',
+                  desc: 'Smooth transitions, crisp ripples, and lightweight drift (Recommended).',
+                },
+                {
+                  id: 'reduced',
+                  label: 'Reduced Effects',
+                  desc: 'Minimal motion with ripples and ambient drift turned off.',
+                },
+              ] as { id: AnimationMode; label: string; desc: string }[]
+            ).map((opt) => {
+              const selected = animationMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setAnimationMode(opt.id);
+                    toast.success(`Animation mode set to ${opt.label}`);
+                  }}
+                  className={`rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                    selected
+                      ? 'border-royal-blue dark:border-sky-blue bg-light-secondary-container/80 dark:bg-royal-blue/20 shadow-sm'
+                      : 'border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/70 dark:bg-dark-surface-container/60 hover:border-royal-blue/50 dark:hover:border-sky-blue/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      {opt.label}
+                    </span>
+                    <span
+                      className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        selected
+                          ? 'border-royal-blue dark:border-sky-blue'
+                          : 'border-light-outline/50 dark:border-dark-outline/70'
+                      }`}
+                    >
+                      {selected && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-royal-blue dark:bg-sky-blue" />
+                      )}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {opt.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
       </div>
 
       <Dialog
@@ -1550,6 +2095,7 @@ export const ProfileSettingsView: React.FC = () => {
           </Button>
         </div>
       </Dialog>
+      </div>
     </div>
   );
 };
@@ -1600,16 +2146,25 @@ export const HelpCenterView: React.FC = () => {
           </div>
         </Card>
         <Card className="p-5 flex items-center gap-3">
-          <ShieldCheck className="w-6 h-6 text-royal-blue" />
-          <div>
+          <ShieldCheck className="w-6 h-6 text-royal-blue shrink-0" />
+          <div className="space-y-0.5">
             <p className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">Policies</p>
-            <button
-              type="button"
-              onClick={() => setRoute('privacy')}
-              className="text-sm font-medium text-royal-blue dark:text-sky-blue hover:underline cursor-pointer"
-            >
-              View Privacy Policy
-            </button>
+            <div className="flex flex-wrap gap-3 text-sm">
+              <button
+                type="button"
+                onClick={() => setRoute('terms')}
+                className="font-medium text-royal-blue dark:text-sky-blue hover:underline cursor-pointer"
+              >
+                Terms
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoute('privacy')}
+                className="font-medium text-royal-blue dark:text-sky-blue hover:underline cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+            </div>
           </div>
         </Card>
       </div>

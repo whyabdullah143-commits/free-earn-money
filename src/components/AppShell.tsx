@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
   CreditCard,
-  FileText,
   Gift,
   HelpCircle,
   Home,
@@ -17,8 +16,8 @@ import {
   ReceiptText,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Sun,
+  TrendingUp,
   UserCog,
   Wallet,
   X,
@@ -27,12 +26,14 @@ import { useApp } from '@/src/context/AppContext';
 import { APP_LOGO_SRC } from '@/src/data/defaults';
 import { cn, getInitials, safeUrl } from '@/src/lib/utils';
 import { PWAInstallButton } from '@/src/components/PWAInstall';
+import { UnverifiedPopup } from '@/src/components/UnverifiedPopup';
 import { Button, Dialog } from '@/src/components/ui/primitives';
 import type { UserRoute } from '@/src/types';
 
 const NAV_ITEMS: { key: UserRoute; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'dashboard', label: 'Home', icon: LayoutDashboard },
   { key: 'plans', label: 'Plans', icon: Layers },
+  { key: 'earnings', label: 'Earnings', icon: TrendingUp },
   { key: 'deposit', label: 'Deposit', icon: CreditCard },
   { key: 'withdrawal', label: 'Withdrawal', icon: Wallet },
   { key: 'wallet', label: 'Wallet', icon: Shield },
@@ -40,19 +41,19 @@ const NAV_ITEMS: { key: UserRoute; label: string; icon: React.ComponentType<{ cl
   { key: 'refer', label: 'Refer & Invite', icon: Gift },
   { key: 'profile', label: 'Profile & Settings', icon: UserCog },
   { key: 'help', label: 'Help Center', icon: HelpCircle },
-  { key: 'terms', label: 'Terms & Conditions', icon: FileText },
-  { key: 'privacy', label: 'Privacy Policy', icon: ShieldCheck },
 ];
 
 const ROUTE_TITLES: Record<UserRoute, { title: string; subtitle: string }> = {
   dashboard: { title: 'Home', subtitle: 'Live wallet summary, overview, and quick actions' },
-  plans: { title: 'Plans', subtitle: 'Active earning plans and daily claim tracker' },
+  plans: { title: 'Plans', subtitle: 'Browse and activate earning plans' },
+  earnings: { title: 'Earnings', subtitle: '24-hour verified claim timer, dashboard, and history' },
   deposit: { title: 'Deposit', subtitle: 'Submit and track deposit requests' },
   withdrawal: { title: 'Withdrawal', subtitle: 'Reserve funds and track masked payout requests' },
   wallet: { title: 'Wallet', subtitle: 'Balances breakdown and immutable ledger' },
   transactions: { title: 'Transaction History', subtitle: 'Filterable account ledger and activity records' },
   refer: { title: 'Refer & Invite', subtitle: 'Invite friends and track your referral network' },
   profile: { title: 'Profile & Settings', subtitle: 'Account details, security, and display preferences' },
+  verification: { title: 'Account Verification', subtitle: 'Dedicated identity verification center, CNIC upload, and status' },
   help: { title: 'Help Center', subtitle: 'Support tickets, email, Telegram, and FAQs' },
   notifications: { title: 'Notifications', subtitle: 'Account alerts and system updates' },
   terms: { title: 'Terms & Conditions', subtitle: 'Account rules and platform disclosures' },
@@ -62,8 +63,8 @@ const ROUTE_TITLES: Record<UserRoute, { title: string; subtitle: string }> = {
 const MOBILE_TABS: { key: UserRoute; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'dashboard', label: 'Home', icon: Home },
   { key: 'plans', label: 'Plans', icon: Layers },
+  { key: 'earnings', label: 'Earnings', icon: TrendingUp },
   { key: 'wallet', label: 'Wallet', icon: Wallet },
-  { key: 'refer', label: 'Invite', icon: Gift },
   { key: 'profile', label: 'Profile', icon: UserCog },
 ];
 
@@ -98,7 +99,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Desktop Collapsible Glass Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/96 dark:bg-dark-surface-container-low/96 border-r border-light-outline-variant/60 dark:border-dark-outline-variant/70 flex-col justify-between p-4 transition-all duration-300 ease-out sticky top-0 h-screen overflow-y-auto shadow-[1px_0_24px_rgba(37,99,235,0.06)]',
+          'hidden lg:flex min-h-screen shrink-0 bg-light-surface-container-lowest/96 dark:bg-dark-surface-container-low/96 border-r border-light-outline-variant/70 dark:border-sky-blue/15 flex-col justify-between p-4 transition-all duration-300 ease-out sticky top-0 h-screen overflow-y-auto shadow-[4px_0_28px_-14px_rgba(37,99,235,0.12)]',
           sidebarCollapsed ? 'w-20' : 'w-64',
         )}
       >
@@ -259,7 +260,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0 overflow-x-clip">
-        <header className="sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 bg-light-surface/97 dark:bg-dark-surface/97 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/70 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_4px_20px_-8px_rgba(37,99,235,0.10)]">
+        <header className="mm-glass-chrome sticky top-0 z-20 px-3 sm:px-8 py-3 sm:py-4 border-b border-light-outline-variant/70 dark:border-sky-blue/15 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -352,12 +353,27 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           )}
           {children}
         </main>
+
+        <footer className="px-4 sm:px-8 py-4 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/50 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex flex-wrap items-center justify-between gap-2">
+          <span>© {new Date().getFullYear()} {settings.siteName} · Asia/Karachi (PKT)</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => handleNav('terms')} className="hover:text-royal-blue dark:hover:text-sky-blue hover:underline cursor-pointer">
+              Terms &amp; Conditions
+            </button>
+            <button type="button" onClick={() => handleNav('privacy')} className="hover:text-royal-blue dark:hover:text-sky-blue hover:underline cursor-pointer">
+              Privacy Policy
+            </button>
+            <button type="button" onClick={() => handleNav('help')} className="hover:text-royal-blue dark:hover:text-sky-blue hover:underline cursor-pointer">
+              Help Center
+            </button>
+          </div>
+        </footer>
       </div>
 
       {/* Fixed Floating Liquid Glass Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 px-2 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest/97 dark:bg-dark-surface-container-low/97 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/70 grid grid-cols-5 shadow-[0_-8px_28px_-12px_rgba(37,99,235,0.16)]"
+        className="mm-glass-chrome lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 px-2 pb-[env(safe-area-inset-bottom)] border-t border-light-outline-variant/70 dark:border-sky-blue/15 grid grid-cols-5 shadow-[0_-8px_28px_-12px_rgba(37,99,235,0.16)]"
       >
         {MOBILE_TABS.map(({ key, label, icon: Icon }) => {
           const active = activeRoute === key;
@@ -410,6 +426,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </Button>
         </div>
       </Dialog>
+
+      <UnverifiedPopup />
     </div>
   );
 };

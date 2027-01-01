@@ -10,11 +10,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'lg-btn-shine lg-magnetic classic-3d-btn bg-gradient-to-br from-light-primary to-royal-blue dark:from-royal-blue dark:to-blue-500 text-white hover:brightness-110',
+          'lg-btn-shine lg-magnetic classic-3d-btn bg-gradient-to-br from-light-primary via-royal-blue to-bright-blue dark:from-royal-blue dark:to-bright-blue text-white hover:brightness-110',
         secondary:
-          'lg-btn-shine classic-3d-btn-secondary bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/85 dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
+          'lg-btn-shine classic-3d-btn-secondary bg-light-surface-container/90 dark:bg-dark-surface-container/95 text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/85 dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
         outline:
-          'lg-btn-shine classic-3d-btn-secondary border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/90 dark:hover:bg-dark-surface-container',
+          'lg-btn-shine classic-3d-btn-secondary border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/90 dark:hover:bg-dark-surface-container hover:border-royal-blue/40 dark:hover:border-sky-blue/40',
         ghost:
           'bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:text-light-on-surface dark:hover:text-dark-on-surface',
         danger:
@@ -60,7 +60,7 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
   return (
     <input
       className={cn(
-        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:border-royal-blue dark:focus-visible:border-sky-blue focus-visible:ring-2 focus-visible:ring-royal-blue/40 transition-colors',
         className,
       )}
       {...props}
@@ -72,7 +72,7 @@ export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<H
   return (
     <textarea
       className={cn(
-        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus-visible:outline-none focus-visible:border-royal-blue dark:focus-visible:border-sky-blue focus-visible:ring-2 focus-visible:ring-royal-blue/40 transition-colors',
         className,
       )}
       {...props}
@@ -84,7 +84,7 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
   return (
     <select
       className={cn(
-        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue transition-colors',
+        'classic-3d-inset w-full rounded-lg bg-light-surface-container/72 dark:bg-dark-surface-container/90 border border-light-outline-variant/85 dark:border-dark-outline-variant px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline-none focus-visible:border-royal-blue dark:focus-visible:border-sky-blue focus-visible:ring-2 focus-visible:ring-royal-blue/40 transition-colors',
         className,
       )}
       {...props}
@@ -110,16 +110,20 @@ export function StatusText({
 }) {
   const s = status.toLowerCase();
   let tone = 'text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-container dark:bg-dark-surface-container';
-  if (s === 'completed' || s === 'approved' || s === 'active' || s === 'resolved' || s === 'success') {
+  if (s === 'completed' || s === 'approved' || s === 'active' || s === 'resolved' || s === 'success' || s === 'verified') {
     tone = 'text-on-success-container bg-success-container dark:text-emerald-200 dark:bg-emerald-950/70';
-  } else if (s === 'pending' || s === 'in_progress' || s === 'warning') {
-    tone = 'text-on-warning-container bg-warning-container dark:text-amber-200 dark:bg-amber-950/70';
-  } else if (s === 'rejected' || s === 'blocked' || s === 'flagged' || s === 'error') {
+  } else if (s === 'pending' || s === 'pending_verification' || s === 'in_progress' || s === 'warning' || s === 'correction_requested') {
+    tone = 'text-orange-800 bg-orange-100 dark:text-orange-200 dark:bg-orange-950/70';
+  } else if (s === 'under_review') {
+    tone = 'text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/70';
+  } else if (s === 'rejected' || s === 'verification_rejected' || s === 'blocked' || s === 'flagged' || s === 'error' || s === 'revoked' || s === 'failed') {
     tone = 'text-light-on-error-container bg-light-error-container dark:text-red-200 dark:bg-red-950/70';
-  } else if (s === 'open' || s === 'registered' || s === 'info') {
+  } else if (s === 'refunded' || s === 'open' || s === 'registered' || s === 'info') {
     tone = 'text-light-on-secondary-container bg-light-secondary-container dark:text-blue-200 dark:bg-blue-950/70';
+  } else if (s === 'replaced' || s === 'expired' || s === 'archived' || s === 'unverified' || s === 'ended') {
+    tone = 'text-slate-700 bg-slate-200/80 dark:text-slate-300 dark:bg-slate-800/80';
   }
-  const isLivePending = s === 'pending' || s === 'in_progress';
+  const isLivePending = s === 'pending' || s === 'pending_verification' || s === 'in_progress' || s === 'under_review';
   return (
     <span
       className={cn(
@@ -177,17 +181,17 @@ export function Dialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/65 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-admin-navy/70 p-4"
           role="dialog"
           aria-modal="true"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 shadow-2xl text-light-on-surface dark:text-dark-on-surface"
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="lg-glass-card w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-light-surface-container-lowest/98 dark:bg-dark-surface-container-low/98 border border-light-outline-variant/80 dark:border-sky-blue/25 p-6 shadow-[0_24px_60px_-18px_rgba(8,15,29,0.55)] text-light-on-surface dark:text-dark-on-surface"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">

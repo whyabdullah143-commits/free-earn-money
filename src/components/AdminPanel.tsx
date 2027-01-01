@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Users,
@@ -48,13 +49,21 @@ import { toast } from 'sonner';
 import { useApp } from '@/src/context/AppContext';
 import { APP_LOGO_SRC, PLAN_STARTER_SRC } from '@/src/data/defaults';
 import {
+  compressScreenshotToDataUrl,
   copyTextSafe,
   formatKarachiDate,
+  formatKarachiDayKey,
   formatPKR,
+  getInitials,
+  getNextClaimTimestamp,
   isSafeProofDataUrl,
   safeUrl,
   sanitizeFilename,
+  toEpochMs,
 } from '@/src/lib/utils';
+import { AdminKycView } from '@/src/components/AdminKycView';
+import { AdminUserDetailView } from '@/src/components/AdminUserDetailView';
+import { AdminSecurityView } from '@/src/components/AdminSecurityView';
 import {
   Button,
   Card,
@@ -67,13 +76,15 @@ import {
 } from '@/src/components/ui/primitives';
 import type {
   AdminRoute,
-  AppTimestamp,
   DepositProofRecord,
   DepositRecord,
   PaymentMethodRecord,
   PlanRecord,
   SupportTicketRecord,
+  TransactionRecord,
   UserProfile,
+  WithdrawalReceiptRecord,
+  WithdrawalRecord,
 } from '@/src/types';
 
 const PAGE_SIZE = 10;
@@ -81,12 +92,14 @@ const PAGE_SIZE = 10;
 const ADMIN_NAV: { key: AdminRoute; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'admin-dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'admin-users', label: 'User Management', icon: Users },
+  { key: 'admin-verification', label: 'Account Verification', icon: ShieldCheck },
   { key: 'admin-deposits', label: 'Deposits', icon: CreditCard },
   { key: 'admin-withdrawals', label: 'Withdrawals', icon: Wallet },
   { key: 'admin-plans', label: 'Plans Management', icon: Layers },
   { key: 'admin-transactions', label: 'Transactions', icon: ReceiptText },
   { key: 'admin-referrals', label: 'Referrals', icon: Gift },
   { key: 'admin-earnings', label: 'Earnings Records', icon: Activity },
+  { key: 'admin-security', label: 'Account Activity & Security', icon: ShieldAlert },
   { key: 'admin-tickets', label: 'Support Tickets', icon: HelpCircle },
   { key: 'admin-notifications', label: 'Notifications', icon: Bell },
   { key: 'admin-announcements', label: 'Announcements', icon: Megaphone },
@@ -94,20 +107,6 @@ const ADMIN_NAV: { key: AdminRoute; label: string; icon: React.ComponentType<{ c
   { key: 'admin-audit', label: 'Audit Logs', icon: FileSearch },
   { key: 'admin-backup', label: 'Database Backup', icon: Database },
 ];
-
-function toEpochMs(value?: AppTimestamp): number {
-  if (!value) return 0;
-  if (typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
-    const ms = value.toDate().getTime();
-    return Number.isNaN(ms) ? 0 : ms;
-  }
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? 0 : value.getTime();
-  if (typeof value === 'string') {
-    const ms = new Date(value).getTime();
-    return Number.isNaN(ms) ? 0 : ms;
-  }
-  return 0;
-}
 
 const PaginationBar: React.FC<{
   page: number;
@@ -169,22 +168,28 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     adminLoading,
     adminUsers,
     adminWallets,
+    adminUserPlans,
     adminDeposits,
     adminWithdrawals,
     adminWithdrawalPayouts,
     adminTransactions,
     adminReferrals,
     adminEarnings,
+    adminClaimAttempts,
     adminTickets,
     adminAuditLogs,
     adminBackups,
     adminSupportSessions,
+    adminKycRequests,
+    adminSecurityEvents,
+    openAdminUserDetail,
     plans,
     announcements,
     paymentMethods,
     settings,
     seedDefaultCatalog,
     getDepositProof,
+    getWithdrawalReceipt,
     reviewDeposit,
     reviewWithdrawal,
     toggleUserStatus,
@@ -220,6 +225,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Filters & pagination state
+  const [kycInitTab, setKycInitTab] = useState<'all' | 'unverified' | 'pending' | 'under_review' | 'verified' | 'rejected' | 'revoked'>('all');
   const [userSearch, setUserSearch] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'blocked'>('all');
   const [userPage, setUserPage] = useState(1);
@@ -233,15 +239,63 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const [wdPage, setWdPage] = useState(1);
 
   const [txSearch, setTxSearch] = useState('');
-  const [txStatusFilter, setTxStatusFilter] = useState<'all' | 'pending' | 'approved' | 'completed' | 'rejected'>('all');
+  const [txStatusFilter, setTxStatusFilter] = useState<
+    'all' | 'pending' | 'approved' | 'completed' | 'rejected' | 'refunded' | 'replaced'
+  >('all');
+  const [txTypeFilter, setTxTypeFilter] = useState<string>('all');
+  const [txDateFilter, setTxDateFilter] = useState<string>('');
   const [txPage, setTxPage] = useState(1);
+  const [txDetailModal, setTxDetailModal] = useState<TransactionRecord | null>(null);
 
   const [auditSearch, setAuditSearch] = useState('');
   const [auditPage, setAuditPage] = useState(1);
+  const [earnTab, setEarnTab] = useState<'users' | 'history' | 'attempts'>('users');
+  const [earnSearch, setEarnSearch] = useState('');
 
   // Generic confirmation dialog
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  // Deposit details & rejection reason modals
+  const [depDetailModal, setDepDetailModal] = useState<DepositRecord | null>(null);
+  const [depRejectModal, setDepRejectModal] = useState<DepositRecord | null>(null);
+  const [depRejectReason, setDepRejectReason] = useState('');
+  const [depRejectBusy, setDepRejectBusy] = useState(false);
+
+  // Withdrawal details, approval w/ receipt, rejection w/ reason, and receipt viewer modals
+  const [wdDetailModal, setWdDetailModal] = useState<WithdrawalRecord | null>(null);
+  const [wdApproveModal, setWdApproveModal] = useState<WithdrawalRecord | null>(null);
+  const [wdPayRef, setWdPayRef] = useState('');
+  const [wdApproveNote, setWdApproveNote] = useState('');
+  const [wdReceiptName, setWdReceiptName] = useState('');
+  const [wdReceiptDataUrl, setWdReceiptDataUrl] = useState('');
+  const [wdReceiptBusy, setWdReceiptBusy] = useState(false);
+  const [wdApproveBusy, setWdApproveBusy] = useState(false);
+
+  const [wdRejectModal, setWdRejectModal] = useState<WithdrawalRecord | null>(null);
+  const [wdRejectReason, setWdRejectReason] = useState('');
+  const [wdRejectBusy, setWdRejectBusy] = useState(false);
+
+  const [wdReceiptModal, setWdReceiptModal] = useState<{
+    wd: WithdrawalRecord;
+    loading: boolean;
+    receipt: WithdrawalReceiptRecord | null;
+    error: string;
+  } | null>(null);
+
+  const openWdReceiptModal = async (wd: WithdrawalRecord) => {
+    setWdReceiptModal({ wd, loading: true, receipt: null, error: '' });
+    try {
+      const receipt = await getWithdrawalReceipt(wd.id);
+      if (!receipt || !isSafeProofDataUrl(receipt.dataUrl)) {
+        setWdReceiptModal({ wd, loading: false, receipt: null, error: 'No payment receipt image is stored for this withdrawal.' });
+        return;
+      }
+      setWdReceiptModal({ wd, loading: false, receipt, error: '' });
+    } catch {
+      setWdReceiptModal({ wd, loading: false, receipt: null, error: 'Could not load payment receipt.' });
+    }
+  };
 
   // Deposit screenshot viewer dialog
   const [proofModal, setProofModal] = useState<{
@@ -343,6 +397,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const [pmInstructions, setPmInstructions] = useState(
     'Send the exact amount and enter your Transaction ID for verification.',
   );
+  const [pmProcessingTime, setPmProcessingTime] = useState('Within 15–30 minutes');
   const [pmEnabled, setPmEnabled] = useState(true);
 
   useEffect(() => {
@@ -373,15 +428,66 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   useEffect(() => setUserPage(1), [userSearch, userStatusFilter]);
   useEffect(() => setDepPage(1), [depSearch, depStatusFilter]);
   useEffect(() => setWdPage(1), [wdSearch, wdStatusFilter]);
-  useEffect(() => setTxPage(1), [txSearch, txStatusFilter]);
+  useEffect(() => setTxPage(1), [txSearch, txStatusFilter, txTypeFilter, txDateFilter]);
   useEffect(() => setAuditPage(1), [auditSearch]);
 
   // Aggregations & memoized lists (strictly above early return)
+  const userByUid = useMemo(() => {
+    const map = new Map<string, (typeof adminUsers)[number]>();
+    for (const u of adminUsers) map.set(u.uid, u);
+    return map;
+  }, [adminUsers]);
+
   const walletByUid = useMemo(() => {
     const map = new Map<string, (typeof adminWallets)[number]>();
     for (const w of adminWallets) map.set(w.userId, w);
     return map;
   }, [adminWallets]);
+
+  const todayPktKey = useMemo(() => formatKarachiDayKey(new Date()), []);
+
+  const totalEarningsClaimedAll = useMemo(
+    () => adminEarnings.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    [adminEarnings],
+  );
+  const todaysEarningsClaimedAll = useMemo(
+    () =>
+      adminEarnings
+        .filter((e) => formatKarachiDayKey(e.createdAt || e.claimDate) === todayPktKey)
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    [adminEarnings, todayPktKey],
+  );
+  const activeUserPlansCount = useMemo(
+    () => adminUserPlans.filter((up) => up.status === 'active').length,
+    [adminUserPlans],
+  );
+  const expiredUserPlansCount = useMemo(
+    () => adminUserPlans.filter((up) => up.status === 'expired').length,
+    [adminUserPlans],
+  );
+  const sortedAdminEarnings = useMemo(
+    () =>
+      [...adminEarnings].sort(
+        (a, b) =>
+          (toEpochMs(b.createdAt) || toEpochMs(b.claimDate)) -
+          (toEpochMs(a.createdAt) || toEpochMs(a.claimDate)),
+      ),
+    [adminEarnings],
+  );
+  const sortedAdminAttempts = useMemo(
+    () =>
+      [...adminClaimAttempts].sort(
+        (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
+      ),
+    [adminClaimAttempts],
+  );
+  const sortedAdminUserPlans = useMemo(
+    () =>
+      [...adminUserPlans].sort(
+        (a, b) => toEpochMs(b.updatedAt || b.createdAt) - toEpochMs(a.updatedAt || a.createdAt),
+      ),
+    [adminUserPlans],
+  );
 
   const payoutByWdId = useMemo(() => {
     const map = new Map<string, (typeof adminWithdrawalPayouts)[number]>();
@@ -528,14 +634,17 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     const q = txSearch.trim().toLowerCase();
     return sortedTransactions.filter((t) => {
       if (txStatusFilter !== 'all' && t.status !== txStatusFilter) return false;
+      if (txTypeFilter !== 'all' && t.type !== txTypeFilter) return false;
+      if (txDateFilter && formatKarachiDayKey(t.createdAt) !== txDateFilter) return false;
       if (!q) return true;
       return (
         t.title.toLowerCase().includes(q) ||
         t.reference.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q) ||
         t.type.toLowerCase().includes(q)
       );
     });
-  }, [sortedTransactions, txSearch, txStatusFilter]);
+  }, [sortedTransactions, txSearch, txStatusFilter, txTypeFilter, txDateFilter]);
 
   const filteredAuditLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -573,9 +682,29 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     );
   }
 
-  const activeRoute = (ADMIN_NAV.some((n) => n.key === route) ? route : 'admin-dashboard') as AdminRoute;
+  const activeRoute = (
+    route === 'admin-user-detail' || ADMIN_NAV.some((n) => n.key === route)
+      ? route
+      : 'admin-dashboard'
+  ) as AdminRoute;
+
+  const pendingKycCount = adminKycRequests.filter(
+    (r) => r.status === 'pending' || r.status === 'under_review',
+  ).length;
+  const verifiedUsersCount = adminUsers.filter((u) => u.kycStatus === 'verified').length;
+  const unverifiedUsersCount = adminUsers.filter((u) => (u.kycStatus || 'unverified') === 'unverified').length;
+  const rejectedKycCount = adminKycRequests.filter((r) => r.status === 'rejected' || r.status === 'correction_requested').length;
+  const kycTodayCount = adminKycRequests.filter((r) => formatKarachiDayKey(r.submittedAt || r.createdAt) === todayPktKey).length;
+  const regsTodayCount = adminUsers.filter((u) => formatKarachiDayKey(u.createdAt) === todayPktKey).length;
+  const loginsTodayCount = adminSecurityEvents.filter(
+    (e) => e.eventType === 'LOGIN_SUCCESS' && formatKarachiDayKey(e.createdAt) === todayPktKey,
+  ).length;
+  const failedLoginsCount = adminSecurityEvents.filter(
+    (e) => e.status === 'failed' || e.eventType === 'LOGIN_FAILED',
+  ).length;
 
   const getBadgeCount = (key: AdminRoute): number => {
+    if (key === 'admin-verification') return pendingKycCount;
     if (key === 'admin-deposits') return pendingDepositsCount;
     if (key === 'admin-withdrawals') return pendingWithdrawalsCount;
     if (key === 'admin-tickets') return openTicketsCount;
@@ -600,6 +729,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
         ? 'Send the exact amount and enter your Transaction ID for verification.'
         : 'Enter your JazzCash or Easypaisa account name, number, and amount.',
     );
+    setPmProcessingTime(kind === 'deposit' ? 'Within 15–30 minutes' : 'Within 24 hours');
     setPmEnabled(true);
     setPmDialog(true);
   };
@@ -613,6 +743,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     setPmMin(String(m.minAmount));
     setPmMax(String(m.maxAmount));
     setPmInstructions(m.instructions || '');
+    setPmProcessingTime(m.processingTime || '');
     setPmEnabled(m.enabled);
     setPmDialog(true);
   };
@@ -627,7 +758,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
     <div className="min-h-screen w-full overflow-x-clip flex bg-transparent text-light-on-background dark:text-dark-on-background">
       {/* Desktop Collapsible Slide Sidebar */}
       <aside
-        className={`hidden lg:flex shrink-0 bg-admin-navy text-slate-200 border-r border-slate-800 flex-col justify-between p-3 sticky top-0 h-screen overflow-y-auto transition-all duration-200 ${
+        className={`mm-glass-sidebar-dark hidden lg:flex shrink-0 text-slate-200 border-r border-sky-blue/15 flex-col justify-between p-3 sticky top-0 h-screen overflow-y-auto transition-all duration-200 ${
           sidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
@@ -737,7 +868,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
               exit={{ x: '-100%' }}
               transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="w-72 max-w-[85vw] h-full bg-admin-navy text-slate-200 border-r border-slate-800 flex flex-col justify-between p-4 overflow-y-auto shadow-2xl"
+              className="mm-glass-sidebar-dark w-72 max-w-[85vw] h-full text-slate-200 border-r border-sky-blue/15 flex flex-col justify-between p-4 overflow-y-auto shadow-2xl"
             >
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
@@ -824,7 +955,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
       </AnimatePresence>
 
       <div className="flex-1 min-w-0 flex flex-col overflow-x-clip">
-        <header className="sticky top-0 z-20 px-3 sm:px-6 py-3 sm:py-4 bg-light-surface/98 dark:bg-dark-surface/98 border-b border-light-outline-variant/70 dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <header className="mm-glass-chrome sticky top-0 z-20 px-3 sm:px-6 py-3 sm:py-4 border-b border-light-outline-variant/70 dark:border-sky-blue/15 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -836,7 +967,9 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
             </button>
             <div className="min-w-0">
               <h1 className="font-headline text-title-md sm:text-headline-md truncate">
-                {ADMIN_NAV.find((n) => n.key === activeRoute)?.label}
+                {activeRoute === 'admin-user-detail'
+                  ? 'User Profile & Activity'
+                  : ADMIN_NAV.find((n) => n.key === activeRoute)?.label}
               </h1>
               <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                 {firebaseUser?.email} · Real-Time Firestore Console
@@ -858,10 +991,10 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeRoute}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.14, ease: 'easeOut' }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-5 sm:space-y-6"
             >
               {/* ─── DASHBOARD ────────────────────────────────────────────── */}
@@ -882,9 +1015,39 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                     </div>
                   </Card>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* 10 Clickable Dashboard Statistics Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {([
+                      { label: 'Total Registered Users', val: adminUsers.length, sub: `${activeUsersCount} active accounts`, onClick: () => { setUserStatusFilter('all'); setRoute('admin-users'); } },
+                      { label: 'Verified Users', val: verifiedUsersCount, sub: 'KYC approved', onClick: () => { setKycInitTab('verified'); setRoute('admin-verification'); } },
+                      { label: 'Unverified Users', val: unverifiedUsersCount, sub: 'Awaiting submission', onClick: () => { setKycInitTab('unverified'); setRoute('admin-verification'); } },
+                      { label: 'Pending Verifications', val: pendingKycCount, sub: 'Needs admin review', onClick: () => { setKycInitTab('pending'); setRoute('admin-verification'); } },
+                      { label: 'Rejected Verifications', val: rejectedKycCount, sub: 'Rejected / corrections', onClick: () => { setKycInitTab('rejected'); setRoute('admin-verification'); } },
+                      { label: 'Verifications Today', val: kycTodayCount, sub: 'Submitted today (PKT)', onClick: () => { setKycInitTab('pending'); setRoute('admin-verification'); } },
+                      { label: 'Registrations Today', val: regsTodayCount, sub: 'Joined today (PKT)', onClick: () => { setUserStatusFilter('all'); setRoute('admin-users'); } },
+                      { label: 'Successful Logins Today', val: loginsTodayCount, sub: 'Verified sessions', onClick: () => setRoute('admin-security') },
+                      { label: 'Failed / Alert Events', val: failedLoginsCount, sub: 'Security monitoring', onClick: () => setRoute('admin-security') },
+                      { label: 'Suspended Accounts', val: blockedUsersCount, sub: 'Restricted access', onClick: () => { setUserStatusFilter('blocked'); setRoute('admin-users'); } },
+                    ]).map((stat) => (
+                      <button
+                        key={stat.label}
+                        type="button"
+                        onClick={stat.onClick}
+                        className="text-left cursor-pointer group"
+                      >
+                        <Card className="p-4 h-full border border-light-outline-variant/60 dark:border-dark-outline-variant hover:border-royal-blue transition-colors">
+                          <p className="text-[11px] font-label text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-royal-blue dark:group-hover:text-sky-blue">
+                            {stat.label}
+                          </p>
+                          <p className="font-headline text-headline-sm mt-1 tabular-nums">{stat.val}</p>
+                          <p className="text-[11px] text-light-on-surface-variant mt-0.5">{stat.sub}</p>
+                        </Card>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {[
-                      ['Total Users', adminUsers.length, `${activeUsersCount} active · ${blockedUsersCount} blocked`],
                       ['Approved Deposits', formatPKR(totalDepositsCompleted), `${pendingDepositsCount} pending review`],
                       ['Paid Withdrawals', formatPKR(totalWithdrawalsCompleted), `${pendingWithdrawalsCount} pending review`],
                       ['Open Tickets', openTicketsCount, `${adminAuditLogs.length} audit logs`],
@@ -895,11 +1058,11 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
                       >
-                        <Card data-tilt="true" className="p-5 hover:-translate-y-0.5 transition-transform duration-200">
+                        <Card className="p-5">
                           <p className="text-xs font-label text-light-on-surface-variant dark:text-dark-on-surface-variant">
                             {label}
                           </p>
-                          <p className="font-headline text-headline-sm sm:text-headline-md mt-1 tabular-nums truncate">
+                          <p className="font-headline text-headline-sm mt-1 tabular-nums truncate">
                             {val}
                           </p>
                           <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
@@ -1067,60 +1230,108 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                     </div>
                   </div>
                   <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-[780px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
+                  <table className="w-full min-w-[980px] text-left border-collapse text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant text-xs font-label text-light-on-surface-variant">
-                        <th className="py-3 pr-4">User</th>
-                        <th className="py-3 px-3">ID</th>
-                        <th className="py-3 px-3">Joined</th>
-                        <th className="py-3 px-3 text-right">Balance</th>
-                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 pr-4">User / Badge</th>
+                        <th className="py-3 px-3">ID / Contact</th>
+                        <th className="py-3 px-3">Joined / Last Login</th>
+                        <th className="py-3 px-3">Active Plan</th>
+                        <th className="py-3 px-3 text-right">Available Balance</th>
+                        <th className="py-3 px-3">Account / KYC</th>
                         <th className="py-3 pl-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {pagedUsers.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-sm text-light-on-surface-variant">
+                          <td colSpan={7} className="py-8 text-center text-sm text-light-on-surface-variant">
                             No matching users found.
                           </td>
                         </tr>
                       ) : (
                         pagedUsers.map((u) => {
                           const uw = walletByUid.get(u.uid);
+                          const activeUp = adminUserPlans.find((up) => up.userId === u.uid && up.status === 'active');
                           const nextStatus = u.status === 'active' ? 'blocked' : 'active';
+                          const kycKey =
+                            u.kycStatus === 'pending'
+                              ? 'pending_verification'
+                              : u.kycStatus === 'rejected'
+                              ? 'verification_rejected'
+                              : u.kycStatus || 'unverified';
+                          const avatar = safeUrl(u.avatarUrl);
                           return (
                             <tr
                               key={u.uid}
-                              className="border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-sm"
+                              className="border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-xs"
                             >
                               <td className="py-3 pr-4">
-                                <p className="font-label">{u.username}</p>
-                                <p className="text-xs text-light-on-surface-variant">{u.email}</p>
+                                <div className="flex items-center gap-2.5">
+                                  {avatar ? (
+                                    <img src={avatar} alt={u.username} className="w-9 h-9 rounded-full object-cover shrink-0" />
+                                  ) : (
+                                    <div className="w-9 h-9 rounded-full bg-light-primary text-white flex items-center justify-center font-label text-xs shrink-0">
+                                      {getInitials(u.username)}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => openAdminUserDetail(u.uid, 'overview')}
+                                        className="font-label text-sm hover:text-royal-blue dark:hover:text-sky-blue hover:underline cursor-pointer truncate max-w-[140px]"
+                                      >
+                                        {u.username}
+                                      </button>
+                                      {u.kycStatus === 'verified' && (
+                                        <span title="Verified Account" className="text-emerald-600 dark:text-emerald-400">
+                                          <ShieldCheck className="w-4 h-4" />
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-light-on-surface-variant truncate max-w-[180px]">{u.email}</p>
+                                  </div>
+                                </div>
                               </td>
-                              <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">{u.memberId}</td>
-                              <td className="py-3 px-3 text-xs whitespace-nowrap">{formatKarachiDate(u.createdAt)}</td>
+                              <td className="py-3 px-3">
+                                <p className="font-mono whitespace-nowrap">{u.memberId}</p>
+                                <p className="text-[11px] text-light-on-surface-variant font-mono">{u.mobileNumber || '—'}</p>
+                              </td>
+                              <td className="py-3 px-3 text-[11px] whitespace-nowrap">
+                                <p>Reg: {formatKarachiDate(u.createdAt)}</p>
+                                <p className="text-light-on-surface-variant">
+                                  Last: {u.lastLoginAt ? formatKarachiDate(u.lastLoginAt) : '—'}
+                                </p>
+                              </td>
+                              <td className="py-3 px-3 text-xs whitespace-nowrap">
+                                {activeUp?.planName || 'None'}
+                              </td>
                               <td className="py-3 px-3 text-right font-mono whitespace-nowrap">
                                 {formatPKR(uw?.availableBalance ?? 0)}
                               </td>
-                              <td className="py-3 px-3">
-                                <StatusText status={u.status} />
+                              <td className="py-3 px-3 space-y-1">
+                                <div><StatusText status={u.status} /></div>
+                                <div><StatusText status={kycKey} /></div>
                               </td>
                               <td className="py-3 pl-3 text-right">
                                 <div className="flex flex-wrap justify-end gap-1.5">
-                                  <Button size="sm" variant="secondary" onClick={() => setActiveUserAction({ kind: 'profile', user: u })}>
-                                    Profile
+                                  <Button size="sm" variant="primary" onClick={() => openAdminUserDetail(u.uid, 'overview')}>
+                                    Full Profile
                                   </Button>
-                                  <Button size="sm" variant="outline" onClick={() => setActiveUserAction({ kind: 'activity', user: u })}>
-                                    Activity
+                                  <Button size="sm" variant="secondary" onClick={() => openAdminUserDetail(u.uid, 'documents')}>
+                                    Documents
+                                  </Button>
+                                  <Button size="sm" variant="secondary" onClick={() => openAdminUserDetail(u.uid, 'security')}>
+                                    Security
+                                  </Button>
+                                  <Button size="sm" variant="outline" onClick={() => openAdminUserDetail(u.uid, 'financial')}>
+                                    Transactions
                                   </Button>
                                   <Button size="sm" variant="outline" onClick={() => setActiveUserAction({ kind: 'adjust', user: u })}>
                                     Credit/Debit
                                   </Button>
-                                  <Button size="sm" variant="outline" onClick={() => setActiveUserAction({ kind: 'support', user: u })}>
-                                    Support
-                                  </Button>
-                                  <Button size="sm" variant="outline" onClick={() => void sendRecoveryEmail(u.email)}>
+                                  <Button size="sm" variant="outline" onClick={() => void sendRecoveryEmail(u.email, u)}>
                                     Reset Pwd
                                   </Button>
                                   <Button size="sm" variant="outline" onClick={() => exportUserRecordsJson(u)}>
@@ -1142,7 +1353,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                                       })
                                     }
                                   >
-                                    {u.status === 'active' ? 'Block' : 'Unblock'}
+                                    {u.status === 'active' ? 'Suspend' : 'Restore'}
                                   </Button>
                                 </div>
                               </td>
@@ -1156,6 +1367,17 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                   <PaginationBar page={userPage} totalItems={filteredUsers.length} onChange={setUserPage} />
                 </Card>
               )}
+
+              {/* ─── ACCOUNT VERIFICATION (KYC) ───────────────────────────── */}
+              {activeRoute === 'admin-verification' && (
+                <AdminKycView key={kycInitTab} initialFilter={kycInitTab} />
+              )}
+
+              {/* ─── INDIVIDUAL USER PROFILE (/admin/users/:userId) ──────── */}
+              {activeRoute === 'admin-user-detail' && <AdminUserDetailView />}
+
+              {/* ─── ACCOUNT ACTIVITY & SECURITY CENTER ───────────────────── */}
+              {activeRoute === 'admin-security' && <AdminSecurityView />}
 
               {/* ─── DEPOSITS ─────────────────────────────────────────────── */}
               {activeRoute === 'admin-deposits' && (
@@ -1215,7 +1437,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         </tr>
                       ) : (
                         pagedDeposits.map((d) => (
-                          <tr key={d.id} className="border-b border-light-outline-variant/40 text-sm">
+                          <tr key={d.id} className="border-b border-light-outline-variant/40 text-sm transition-colors hover:bg-light-surface-container/55 dark:hover:bg-dark-surface-container/45">
                             <td className="py-3 pr-4">
                               <p className="font-label">{d.username}</p>
                               <p className="text-xs text-light-on-surface-variant">{formatKarachiDate(d.createdAt)}</p>
@@ -1243,6 +1465,13 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 <Button
                                   size="sm"
+                                  variant="outline"
+                                  onClick={() => setDepDetailModal(d)}
+                                >
+                                  <Eye className="w-3.5 h-3.5" /> Details
+                                </Button>
+                                <Button
+                                  size="sm"
                                   disabled={d.status !== 'pending'}
                                   onClick={() =>
                                     setConfirmState({
@@ -1250,7 +1479,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                                       description: `Approve deposit ${d.transactionId} and immediately add ${formatPKR(d.amount)} to ${d.username}'s account balance.`,
                                       confirmLabel: 'Approve & Credit',
                                       variant: 'primary',
-                                      onConfirm: () => reviewDeposit(d, 'approved', 'Deposit approved & balance credited'),
+                                      onConfirm: () => reviewDeposit(d, 'approved', 'Deposit verified & credited'),
                                     })
                                   }
                                 >
@@ -1260,15 +1489,10 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                                   size="sm"
                                   variant="danger"
                                   disabled={d.status !== 'pending'}
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Reject Deposit Request?',
-                                      description: `Reject deposit ${d.transactionId} (${formatPKR(d.amount)}) for ${d.username}. No balance will be added.`,
-                                      confirmLabel: 'Reject Deposit',
-                                      variant: 'danger',
-                                      onConfirm: () => reviewDeposit(d, 'rejected', 'Invalid deposit submission'),
-                                    })
-                                  }
+                                  onClick={() => {
+                                    setDepRejectReason('');
+                                    setDepRejectModal(d);
+                                  }}
                                 >
                                   Reject
                                 </Button>
@@ -1352,9 +1576,21 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <p className="font-label">
                                 {w.username} <span className="text-royal-blue dark:text-sky-blue">({w.methodLabel})</span>
                               </p>
-                              <p className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                                Name: <span className="font-semibold">{displayName}</span>
-                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <span className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface">
+                                  Name: <span className="font-semibold">{displayName}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await copyTextSafe(displayName);
+                                    if (ok) toast.success('Account holder name copied.');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high text-[10px] font-label cursor-pointer"
+                                >
+                                  <Copy className="w-2.5 h-2.5" /> Copy
+                                </button>
+                              </div>
                               <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                 <span className="text-xs font-mono font-semibold text-light-on-surface dark:text-dark-on-surface break-all">
                                   No: {displayNumber}
@@ -1365,7 +1601,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                                     aria-label={`Copy payout account number for ${w.username}`}
                                     onClick={async () => {
                                       const ok = await copyTextSafe(displayNumber);
-                                      if (ok) toast.success('Payout account number copied.');
+                                      if (ok) toast.success('Full account number copied.');
                                       else toast.error('Copy blocked. Please copy manually.');
                                     }}
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high text-[11px] font-label cursor-pointer"
@@ -1391,16 +1627,21 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 <Button
                                   size="sm"
+                                  variant="outline"
+                                  onClick={() => setWdDetailModal(w)}
+                                >
+                                  <Eye className="w-3.5 h-3.5" /> Details
+                                </Button>
+                                <Button
+                                  size="sm"
                                   disabled={w.status !== 'pending'}
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Approve Withdrawal?',
-                                      description: `Finalize payout of ${formatPKR(w.netAmount)} (gross ${formatPKR(w.amount)}) for ${w.username}.`,
-                                      confirmLabel: 'Approve',
-                                      variant: 'primary',
-                                      onConfirm: () => reviewWithdrawal(w, 'approved', 'Withdrawal approved & finalized'),
-                                    })
-                                  }
+                                  onClick={() => {
+                                    setWdPayRef('');
+                                    setWdApproveNote('');
+                                    setWdReceiptName('');
+                                    setWdReceiptDataUrl('');
+                                    setWdApproveModal(w);
+                                  }}
                                 >
                                   Approve
                                 </Button>
@@ -1408,15 +1649,10 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                                   size="sm"
                                   variant="danger"
                                   disabled={w.status !== 'pending'}
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Reject Withdrawal & Refund Balance?',
-                                      description: `This immediately returns ${formatPKR(w.amount)} back to ${w.username}'s account balance.`,
-                                      confirmLabel: 'Reject & Refund',
-                                      variant: 'danger',
-                                      onConfirm: () => reviewWithdrawal(w, 'rejected', 'Rejected — balance returned to account'),
-                                    })
-                                  }
+                                  onClick={() => {
+                                    setWdRejectReason('');
+                                    setWdRejectModal(w);
+                                  }}
                                 >
                                   Reject
                                 </Button>
@@ -1512,6 +1748,21 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         />
                       </div>
                       <Select
+                        value={txTypeFilter}
+                        onChange={(e) => setTxTypeFilter(e.target.value)}
+                        className="w-full sm:w-40"
+                      >
+                        <option value="all">All Types</option>
+                        <option value="deposit">Deposits</option>
+                        <option value="withdrawal">Withdrawals</option>
+                        <option value="withdrawal_refund">Withdrawal Refund</option>
+                        <option value="earning">Plan Earnings</option>
+                        <option value="plan_purchase">Plan Purchase</option>
+                        <option value="plan_replacement">Plan Replacement</option>
+                        <option value="bonus">Signup Bonus</option>
+                        <option value="adjustment">Admin Adjustment</option>
+                      </Select>
+                      <Select
                         value={txStatusFilter}
                         onChange={(e) => setTxStatusFilter(e.target.value as typeof txStatusFilter)}
                         className="w-full sm:w-36"
@@ -1521,24 +1772,34 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         <option value="approved">Approved</option>
                         <option value="completed">Completed</option>
                         <option value="rejected">Rejected</option>
+                        <option value="refunded">Refunded</option>
+                        <option value="replaced">Replaced</option>
                       </Select>
+                      <Input
+                        type="date"
+                        aria-label="Filter transactions by date"
+                        value={txDateFilter}
+                        onChange={(e) => setTxDateFilter(e.target.value)}
+                        className="w-full sm:w-40"
+                      />
                     </div>
                   </div>
                   <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
+                  <table className="w-full min-w-[620px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
                     <thead>
                       <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
-                        <th className="py-3 pr-4">Date</th>
+                        <th className="py-3 pr-4">Date (PKT)</th>
                         <th className="py-3 px-4">Title</th>
                         <th className="py-3 px-4">Ref</th>
                         <th className="py-3 px-4 text-right">Amount</th>
-                        <th className="py-3 pl-4 text-right">Status</th>
+                        <th className="py-3 px-4 text-right">Status</th>
+                        <th className="py-3 pl-4 text-right">Details</th>
                       </tr>
                     </thead>
                     <tbody>
                       {pagedTransactions.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-8 text-center text-light-on-surface-variant">
+                          <td colSpan={6} className="py-8 text-center text-light-on-surface-variant">
                             No transactions match your filter.
                           </td>
                         </tr>
@@ -1546,11 +1807,21 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                         pagedTransactions.map((t) => (
                           <tr key={t.id} className="border-b border-light-outline-variant/40">
                             <td className="py-3 pr-4 whitespace-nowrap">{formatKarachiDate(t.createdAt)}</td>
-                            <td className="py-3 px-4">{t.title}</td>
+                            <td className="py-3 px-4">
+                              <p className="font-label">{t.title}</p>
+                              {t.rejectionReason && (
+                                <p className="text-xs text-light-error dark:text-red-300">Reason: {t.rejectionReason}</p>
+                              )}
+                            </td>
                             <td className="py-3 px-4 font-mono text-xs">{t.reference}</td>
                             <td className="py-3 px-4 text-right font-mono">{formatPKR(t.amount)}</td>
-                            <td className="py-3 pl-4 text-right">
+                            <td className="py-3 px-4 text-right">
                               <StatusText status={t.status} />
+                            </td>
+                            <td className="py-3 pl-4 text-right">
+                              <Button size="sm" variant="ghost" onClick={() => setTxDetailModal(t)}>
+                                <Eye className="w-3.5 h-3.5" /> View
+                              </Button>
                             </td>
                           </tr>
                         ))
@@ -1610,40 +1881,285 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                 </Card>
               )}
 
-              {/* ─── EARNINGS ─────────────────────────────────────────────── */}
+              {/* ─── EARNINGS MANAGEMENT ──────────────────────────────────── */}
               {activeRoute === 'admin-earnings' && (
-                <Card className="p-4 sm:p-6 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
-                  <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-[460px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
-                    <thead>
-                      <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
-                        <th className="py-3 pr-4">Date</th>
-                        <th className="py-3 px-4">Plan</th>
-                        <th className="py-3 px-4">Days</th>
-                        <th className="py-3 pl-4 text-right">Claim Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {adminEarnings.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="py-8 text-center text-light-on-surface-variant">
-                            No earning claims yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        adminEarnings.map((e) => (
-                          <tr key={e.id} className="border-b border-light-outline-variant/40">
-                            <td className="py-3 pr-4">{formatKarachiDate(e.createdAt)}</td>
-                            <td className="py-3 px-4">{e.planName}</td>
-                            <td className="py-3 px-4 tabular-nums">{e.daysCount}</td>
-                            <td className="py-3 pl-4 text-right font-mono">{formatPKR(e.amount)}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[
+                      {
+                        label: 'Total Earnings Claimed',
+                        value: formatPKR(totalEarningsClaimedAll),
+                        hint: `${adminEarnings.length} verified claims`,
+                      },
+                      {
+                        label: "Today's Claimed Earnings",
+                        value: formatPKR(todaysEarningsClaimedAll),
+                        hint: 'Asia/Karachi (PKT) today',
+                      },
+                      {
+                        label: 'Available Funding Reserve',
+                        value: formatPKR(
+                          Math.max(0, totalDepositsCompleted - totalWithdrawalsCompleted - totalEarningsClaimedAll),
+                        ),
+                        hint: 'Deposits − Withdrawals − Earnings',
+                      },
+                      {
+                        label: 'Active Plans',
+                        value: `${activeUserPlansCount}`,
+                        hint: `${expiredUserPlansCount} expired plans`,
+                      },
+                      {
+                        label: 'Failed Claim Attempts',
+                        value: `${sortedAdminAttempts.filter((a) => a.attemptType !== 'duplicate_claim').length}`,
+                        hint: 'Early, expired, blocked, or failed',
+                      },
+                      {
+                        label: 'Duplicate Claim Attempts',
+                        value: `${sortedAdminAttempts.filter((a) => a.attemptType === 'duplicate_claim').length}`,
+                        hint: 'Blocked by rate limit / concurrency',
+                      },
+                    ].map((stat) => (
+                      <Card
+                        key={stat.label}
+                        className="p-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low"
+                      >
+                        <p className="text-xs font-label text-light-on-surface-variant">{stat.label}</p>
+                        <p className="font-headline text-title-lg font-mono mt-1 text-light-on-surface dark:text-dark-on-surface">
+                          {stat.value}
+                        </p>
+                        <p className="text-[11px] text-light-on-surface-variant mt-0.5">{stat.hint}</p>
+                      </Card>
+                    ))}
                   </div>
-                </Card>
+
+                  <Card className="p-4 sm:p-6 space-y-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-light-surface-container dark:bg-dark-surface-container w-fit">
+                        {(
+                          [
+                            ['users', `User Plans & Earnings (${sortedAdminUserPlans.length})`],
+                            ['history', `Claim History (${sortedAdminEarnings.length})`],
+                            ['attempts', `Failed & Duplicate (${sortedAdminAttempts.length})`],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setEarnTab(key)}
+                            className={`px-3 py-1.5 text-xs font-label rounded-md cursor-pointer transition-colors ${
+                              earnTab === key
+                                ? 'bg-white dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative w-full md:w-64">
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" />
+                        <Input
+                          value={earnSearch}
+                          onChange={(e) => setEarnSearch(e.target.value)}
+                          placeholder="Search user, plan, or ID..."
+                          className="pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    {earnTab === 'users' && (
+                      <div className="w-full overflow-x-auto">
+                        <table className="w-full min-w-[760px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
+                          <thead>
+                            <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
+                              <th className="py-3 pr-4">User / Plan</th>
+                              <th className="py-3 px-3">Progress</th>
+                              <th className="py-3 px-3">Last Claim (PKT)</th>
+                              <th className="py-3 px-3">Next Eligible (PKT)</th>
+                              <th className="py-3 px-3 text-right">Total Claimed</th>
+                              <th className="py-3 px-3">Status</th>
+                              <th className="py-3 pl-3 text-right">Correction</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedAdminUserPlans
+                              .filter((up) => {
+                                const q = earnSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                const u = userByUid.get(up.userId);
+                                return (
+                                  up.planName.toLowerCase().includes(q) ||
+                                  (u?.username || '').toLowerCase().includes(q) ||
+                                  (u?.email || '').toLowerCase().includes(q) ||
+                                  up.id.toLowerCase().includes(q)
+                                );
+                              })
+                              .map((up) => {
+                                const u = userByUid.get(up.userId);
+                                const nextMs = getNextClaimTimestamp(up);
+                                return (
+                                  <tr key={up.id} className="border-b border-light-outline-variant/40 transition-colors hover:bg-light-surface-container/55 dark:hover:bg-dark-surface-container/45">
+                                    <td className="py-3 pr-4">
+                                      <p className="font-label">{u?.username || up.userId.slice(0, 8)}</p>
+                                      <p className="text-xs text-light-on-surface-variant">
+                                        {up.planName} · {formatPKR(up.dailyEarning)}/day
+                                      </p>
+                                    </td>
+                                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
+                                      {up.claimedDays} / {up.durationDays} days
+                                    </td>
+                                    <td className="py-3 px-3 text-xs whitespace-nowrap">
+                                      {up.lastClaimDate ? formatKarachiDate(up.lastClaimDate) : 'Not claimed yet'}
+                                    </td>
+                                    <td className="py-3 px-3 text-xs whitespace-nowrap">
+                                      {up.status === 'active' ? formatKarachiDate(new Date(nextMs)) : '—'}
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono whitespace-nowrap">
+                                      {formatPKR(up.totalClaimedAmount)}
+                                    </td>
+                                    <td className="py-3 px-3">
+                                      <StatusText status={up.status} />
+                                    </td>
+                                    <td className="py-3 pl-3 text-right">
+                                      {u && (
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          onClick={() => {
+                                            setAdjDir('credit');
+                                            setAdjAmount('0');
+                                            setAdjReason(`Earnings adjustment — ${up.planName}`);
+                                            setAdjEvidence(up.id);
+                                            setActiveUserAction({ kind: 'adjust', user: u });
+                                          }}
+                                        >
+                                          Credit/Debit
+                                        </Button>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            {sortedAdminUserPlans.length === 0 && (
+                              <tr>
+                                <td colSpan={7} className="py-8 text-center text-light-on-surface-variant">
+                                  No purchased user plans yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {earnTab === 'history' && (
+                      <div className="w-full overflow-x-auto">
+                        <table className="w-full min-w-[660px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
+                          <thead>
+                            <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
+                              <th className="py-3 pr-4">Claim ID</th>
+                              <th className="py-3 px-3">User</th>
+                              <th className="py-3 px-3">Date &amp; Time (PKT)</th>
+                              <th className="py-3 px-3">Plan</th>
+                              <th className="py-3 px-3">Days</th>
+                              <th className="py-3 pl-3 text-right">Claim Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedAdminEarnings
+                              .filter((e) => {
+                                const q = earnSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                const u = userByUid.get(e.userId);
+                                return (
+                                  e.id.toLowerCase().includes(q) ||
+                                  e.planName.toLowerCase().includes(q) ||
+                                  (u?.username || '').toLowerCase().includes(q)
+                                );
+                              })
+                              .map((e) => (
+                                <tr key={e.id} className="border-b border-light-outline-variant/40">
+                                  <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">{e.id}</td>
+                                  <td className="py-3 px-3 font-label">
+                                    {userByUid.get(e.userId)?.username || e.userId.slice(0, 8)}
+                                  </td>
+                                  <td className="py-3 px-3 text-xs whitespace-nowrap">
+                                    {formatKarachiDate(e.createdAt || e.claimDate)}
+                                  </td>
+                                  <td className="py-3 px-3">{e.planName}</td>
+                                  <td className="py-3 px-3 tabular-nums">{e.daysCount}</td>
+                                  <td className="py-3 pl-3 text-right font-mono whitespace-nowrap">
+                                    {formatPKR(e.amount)}
+                                  </td>
+                                </tr>
+                              ))}
+                            {sortedAdminEarnings.length === 0 && (
+                              <tr>
+                                <td colSpan={6} className="py-8 text-center text-light-on-surface-variant">
+                                  No earning claims yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {earnTab === 'attempts' && (
+                      <div className="w-full overflow-x-auto">
+                        <table className="w-full min-w-[660px] text-left border-collapse text-sm text-light-on-surface dark:text-dark-on-surface">
+                          <thead>
+                            <tr className="border-b border-light-outline-variant/60 text-xs font-label text-light-on-surface-variant">
+                              <th className="py-3 pr-4">Date &amp; Time (PKT)</th>
+                              <th className="py-3 px-3">User</th>
+                              <th className="py-3 px-3">Plan</th>
+                              <th className="py-3 px-3">Attempt Type</th>
+                              <th className="py-3 pl-3">Reason</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedAdminAttempts
+                              .filter((a) => {
+                                const q = earnSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                return (
+                                  a.username.toLowerCase().includes(q) ||
+                                  a.planName.toLowerCase().includes(q) ||
+                                  a.attemptType.toLowerCase().includes(q) ||
+                                  a.reason.toLowerCase().includes(q)
+                                );
+                              })
+                              .map((a) => (
+                                <tr key={a.id} className="border-b border-light-outline-variant/40">
+                                  <td className="py-3 pr-4 text-xs whitespace-nowrap">
+                                    {formatKarachiDate(a.createdAt)}
+                                  </td>
+                                  <td className="py-3 px-3 font-label">{a.username}</td>
+                                  <td className="py-3 px-3">{a.planName}</td>
+                                  <td className="py-3 px-3">
+                                    <StatusText status={a.attemptType === 'duplicate_claim' ? 'pending' : 'rejected'} />
+                                    <span className="ml-1.5 text-xs text-light-on-surface-variant capitalize">
+                                      {a.attemptType.replace(/_/g, ' ')}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 pl-3 text-xs text-light-on-surface-variant max-w-xs">
+                                    {a.reason}
+                                  </td>
+                                </tr>
+                              ))}
+                            {sortedAdminAttempts.length === 0 && (
+                              <tr>
+                                <td colSpan={5} className="py-8 text-center text-light-on-surface-variant">
+                                  No failed or duplicate claim attempts logged yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Card>
+                </div>
               )}
 
               {/* ─── TICKETS ──────────────────────────────────────────────── */}
@@ -1916,6 +2432,11 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                             <p className="text-xs font-mono text-light-on-surface-variant break-all">
                               {m.accountTitle} · {m.accountNumber}
                             </p>
+                            {m.processingTime && (
+                              <p className="text-xs text-royal-blue dark:text-sky-blue mt-0.5">
+                                Processing Time: {m.processingTime}
+                              </p>
+                            )}
                             {m.instructions && (
                               <p className="text-xs text-light-on-surface-variant mt-1">{m.instructions}</p>
                             )}
@@ -1974,6 +2495,11 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                             <p className="text-xs text-light-on-surface-variant">
                               Min: <span className="font-mono">{formatPKR(m.minAmount)}</span> · Max: <span className="font-mono">{formatPKR(m.maxAmount)}</span>
                             </p>
+                            {m.processingTime && (
+                              <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
+                                Processing Time: {m.processingTime}
+                              </p>
+                            )}
                             {m.instructions && (
                               <p className="text-xs text-light-on-surface-variant mt-1">{m.instructions}</p>
                             )}
@@ -2399,6 +2925,7 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                   (isDeposit
                     ? 'Send the exact amount and enter your Transaction ID for verification.'
                     : 'Enter your account name, number, and amount.'),
+                processingTime: pmProcessingTime.trim().slice(0, 60),
               },
               editPm?.id,
             );
@@ -2484,6 +3011,16 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
           </div>
 
           <div className="space-y-1">
+            <Label>Processing Time (Optional)</Label>
+            <Input
+              maxLength={60}
+              value={pmProcessingTime}
+              onChange={(e) => setPmProcessingTime(e.target.value)}
+              placeholder={pmKind === 'deposit' ? 'e.g. Within 15–30 minutes' : 'e.g. Within 24 hours'}
+            />
+          </div>
+
+          <div className="space-y-1">
             <Label>Instructions (Optional)</Label>
             <Textarea
               rows={2}
@@ -2558,6 +3095,408 @@ export const AdminPanel: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
                 </Button>
               </div>
             </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Deposit Details Modal */}
+      <Dialog
+        open={Boolean(depDetailModal)}
+        onClose={() => setDepDetailModal(null)}
+        title="Deposit Request Details"
+        description={depDetailModal ? `${depDetailModal.username} · ${depDetailModal.methodLabel}` : ''}
+      >
+        {depDetailModal && (() => {
+          const usr = userByUid.get(depDetailModal.userId);
+          return (
+            <div className="space-y-3 text-sm">
+              <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-3.5 space-y-1.5">
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Deposit ID</span><span className="font-mono text-xs break-all">{depDetailModal.id}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">User ID</span><span className="font-mono text-xs break-all">{depDetailModal.userId}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Username</span><span className="font-label">{depDetailModal.username}</span></div>
+                {usr?.email && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Email</span><span className="text-xs break-all">{usr.email}</span></div>}
+                {usr?.mobileNumber && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Mobile</span><span className="font-mono text-xs">{usr.mobileNumber}</span></div>}
+                <div className="flex justify-between gap-2 pt-1.5 border-t border-light-outline-variant/60"><span className="text-light-on-surface-variant">Method</span><span>{depDetailModal.methodLabel}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Receiving Account</span><span className="text-xs break-all">{depDetailModal.receivingAccount}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Amount</span><span className="font-mono font-semibold">{formatPKR(depDetailModal.amount)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Transaction ID</span><span className="font-mono text-xs break-all">{depDetailModal.transactionId}</span></div>
+                {depDetailModal.referenceId && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Approval Ref</span><span className="font-mono text-xs break-all">{depDetailModal.referenceId}</span></div>}
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Date &amp; Time</span><span>{formatKarachiDate(depDetailModal.createdAt)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Status</span><StatusText status={depDetailModal.status} /></div>
+                {depDetailModal.reviewedBy && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Reviewed By</span><span className="text-xs break-all">{depDetailModal.reviewedBy}</span></div>}
+              </div>
+              {depDetailModal.rejectionReason && (
+                <div className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-xs text-light-error dark:text-red-200">
+                  <strong>Rejection Reason:</strong> {depDetailModal.rejectionReason}
+                </div>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                {depDetailModal.screenshotName && (
+                  <Button size="sm" variant="secondary" onClick={() => openProofModal(depDetailModal)}>
+                    <Eye className="w-3.5 h-3.5" /> View Screenshot
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => setDepDetailModal(null)}>Close</Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Dialog>
+
+      {/* Deposit Rejection Reason Modal */}
+      <Dialog
+        open={Boolean(depRejectModal)}
+        onClose={() => { if (!depRejectBusy) setDepRejectModal(null); }}
+        title="Reject Deposit Request"
+        description={depRejectModal ? `No balance will be credited for ${depRejectModal.username} (${formatPKR(depRejectModal.amount)}).` : ''}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!depRejectModal) return;
+            setDepRejectBusy(true);
+            try {
+              await reviewDeposit(depRejectModal, 'rejected', depRejectReason.trim() || 'Payment verification failed');
+              setDepRejectModal(null);
+            } finally {
+              setDepRejectBusy(false);
+            }
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="dep-rej-reason">Rejection Reason</Label>
+            <Textarea
+              id="dep-rej-reason"
+              required
+              minLength={3}
+              maxLength={240}
+              rows={3}
+              value={depRejectReason}
+              onChange={(e) => setDepRejectReason(e.target.value)}
+              placeholder="Explain why this deposit was rejected (shown to user)..."
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={depRejectBusy} onClick={() => setDepRejectModal(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" disabled={depRejectBusy}>
+              {depRejectBusy ? 'Rejecting...' : 'Confirm Reject Deposit'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Admin Withdrawal Complete Details Modal (Full Unmasked Account Number) */}
+      <Dialog
+        open={Boolean(wdDetailModal)}
+        onClose={() => setWdDetailModal(null)}
+        title="Withdrawal Payout Details"
+        description={wdDetailModal ? `${wdDetailModal.username} · ${wdDetailModal.methodLabel}` : ''}
+      >
+        {wdDetailModal && (() => {
+          const usr = userByUid.get(wdDetailModal.userId);
+          const payout = payoutByWdId.get(wdDetailModal.id);
+          const fullName = payout?.accountHolderName || wdDetailModal.accountHolderName;
+          const fullNumber = payout?.accountNumber || wdDetailModal.accountNumberMasked;
+          const prevHistory = adminWithdrawals
+            .filter((x) => x.userId === wdDetailModal.userId && x.id !== wdDetailModal.id)
+            .slice(0, 5);
+          return (
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-light-surface-container dark:bg-dark-surface-container p-3.5 space-y-1.5">
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Withdrawal ID</span><span className="font-mono text-xs break-all">{wdDetailModal.id}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">User ID</span><span className="font-mono text-xs break-all">{wdDetailModal.userId}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Username</span><span className="font-label">{wdDetailModal.username}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Mobile</span><span className="font-mono text-xs">{usr?.mobileNumber || '—'}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Email</span><span className="text-xs break-all">{usr?.email || '—'}</span></div>
+                <div className="flex justify-between gap-2 pt-1.5 border-t border-light-outline-variant/60"><span className="text-light-on-surface-variant">Payment Method</span><span className="font-label">{wdDetailModal.methodLabel}</span></div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-light-on-surface-variant">Account Holder</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold">{fullName}</span>
+                    <button
+                      type="button"
+                      onClick={async () => { if (await copyTextSafe(fullName)) toast.success('Account holder name copied.'); }}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant bg-white dark:bg-dark-surface-container-high text-[10px] font-label cursor-pointer"
+                    >
+                      <Copy className="w-2.5 h-2.5" /> Copy
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-light-on-surface-variant">Full Account No.</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-semibold break-all">{fullNumber}</span>
+                    {payout?.accountNumber && (
+                      <button
+                        type="button"
+                        onClick={async () => { if (await copyTextSafe(fullNumber)) toast.success('Full account number copied.'); }}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant bg-white dark:bg-dark-surface-container-high text-[10px] font-label cursor-pointer"
+                      >
+                        <Copy className="w-2.5 h-2.5" /> Copy
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex justify-between gap-2 pt-1.5 border-t border-light-outline-variant/60"><span className="text-light-on-surface-variant">Requested Amount</span><span className="font-mono">{formatPKR(wdDetailModal.amount)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Withdrawal Fee</span><span className="font-mono">{formatPKR(wdDetailModal.feeAmount)}</span></div>
+                <div className="flex justify-between gap-2 font-label"><span>Net Payable Amount</span><span className="font-mono text-royal-blue dark:text-sky-blue">{formatPKR(wdDetailModal.netAmount)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Requested At (PKT)</span><span>{formatKarachiDate(wdDetailModal.createdAt)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Status</span><StatusText status={wdDetailModal.status} /></div>
+                {wdDetailModal.paymentReference && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Payment Reference</span><span className="font-mono text-xs break-all">{wdDetailModal.paymentReference}</span></div>}
+                {wdDetailModal.reviewedBy && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Reviewed By</span><span className="text-xs break-all">{wdDetailModal.reviewedBy}</span></div>}
+                {wdDetailModal.reviewedAt && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Reviewed At (PKT)</span><span className="text-xs">{formatKarachiDate(wdDetailModal.reviewedAt)}</span></div>}
+              </div>
+
+              {wdDetailModal.rejectionReason && (
+                <div className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-xs text-light-error dark:text-red-200">
+                  <strong>Rejection Reason:</strong> {wdDetailModal.rejectionReason}
+                </div>
+              )}
+
+              {prevHistory.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-label uppercase text-light-on-surface-variant">Previous Withdrawal History ({prevHistory.length})</p>
+                  <div className="space-y-1.5">
+                    {prevHistory.map((h) => (
+                      <div key={h.id} className="p-2 rounded-lg bg-light-surface-container/60 dark:bg-dark-surface-container flex items-center justify-between gap-2 text-xs">
+                        <span>{h.methodLabel} · {formatKarachiDate(h.createdAt)}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono">{formatPKR(h.amount)}</span>
+                          <StatusText status={h.status} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2">
+                {wdDetailModal.receiptName && (
+                  <Button size="sm" variant="secondary" onClick={() => openWdReceiptModal(wdDetailModal)}>
+                    <Eye className="w-3.5 h-3.5" /> View Receipt
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => setWdDetailModal(null)}>Close</Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Dialog>
+
+      {/* Approve Withdrawal Modal (with optional Payment Reference & Receipt Upload) */}
+      <Dialog
+        open={Boolean(wdApproveModal)}
+        onClose={() => { if (!wdApproveBusy && !wdReceiptBusy) setWdApproveModal(null); }}
+        title="Approve Withdrawal Payout"
+        description={
+          wdApproveModal
+            ? `Confirm actual external payout of ${formatPKR(wdApproveModal.netAmount)} net (gross ${formatPKR(wdApproveModal.amount)} already deducted) for ${wdApproveModal.username}.`
+            : ''
+        }
+      >
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!wdApproveModal || wdReceiptBusy) return;
+            setWdApproveBusy(true);
+            try {
+              await reviewWithdrawal(
+                wdApproveModal,
+                'approved',
+                wdApproveNote.trim() || 'Withdrawal approved & paid',
+                {
+                  paymentReference: wdPayRef.trim(),
+                  ...(wdReceiptDataUrl && wdReceiptName
+                    ? {
+                        receipt: {
+                          name: wdReceiptName,
+                          dataUrl: wdReceiptDataUrl,
+                          contentType: 'image/jpeg' as const,
+                        },
+                      }
+                    : {}),
+                },
+              );
+              setWdApproveModal(null);
+            } finally {
+              setWdApproveBusy(false);
+            }
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="wd-payref">Payment Reference / Trx ID (Optional)</Label>
+            <Input
+              id="wd-payref"
+              maxLength={80}
+              value={wdPayRef}
+              onChange={(e) => setWdPayRef(e.target.value)}
+              placeholder="e.g. JC-9823412"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="wd-receipt-file">Upload Payment Receipt (Optional)</Label>
+            <input
+              id="wd-receipt-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="block w-full text-xs text-light-on-surface-variant file:mr-3 file:rounded-md file:border-0 file:bg-light-secondary-container file:px-3 file:py-1.5 file:text-xs file:font-label file:text-royal-blue cursor-pointer"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) {
+                  setWdReceiptName('');
+                  setWdReceiptDataUrl('');
+                  return;
+                }
+                setWdReceiptBusy(true);
+                try {
+                  const compressed = await compressScreenshotToDataUrl(file);
+                  setWdReceiptName(file.name.slice(0, 120));
+                  setWdReceiptDataUrl(compressed.dataUrl);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : 'Could not process receipt image.');
+                  setWdReceiptName('');
+                  setWdReceiptDataUrl('');
+                } finally {
+                  setWdReceiptBusy(false);
+                }
+              }}
+            />
+            {wdReceiptBusy && <p className="text-xs text-royal-blue">Compressing receipt...</p>}
+            {wdReceiptName && !wdReceiptBusy && <p className="text-xs text-emerald-700 dark:text-emerald-300">Attached: {wdReceiptName}</p>}
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="wd-app-note">Admin Note (Optional)</Label>
+            <Input
+              id="wd-app-note"
+              maxLength={240}
+              value={wdApproveNote}
+              onChange={(e) => setWdApproveNote(e.target.value)}
+              placeholder="External payout verified"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={wdApproveBusy} onClick={() => setWdApproveModal(null)}>Cancel</Button>
+            <Button type="submit" disabled={wdApproveBusy || wdReceiptBusy}>
+              {wdApproveBusy ? 'Approving...' : 'Confirm Approve Withdrawal'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Reject Withdrawal & Refund Modal */}
+      <Dialog
+        open={Boolean(wdRejectModal)}
+        onClose={() => { if (!wdRejectBusy) setWdRejectModal(null); }}
+        title="Reject Withdrawal & Refund Balance"
+        description={wdRejectModal ? `Full reserved amount of ${formatPKR(wdRejectModal.amount)} will be automatically refunded to ${wdRejectModal.username}'s wallet.` : ''}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!wdRejectModal) return;
+            setWdRejectBusy(true);
+            try {
+              await reviewWithdrawal(wdRejectModal, 'rejected', wdRejectReason.trim() || 'Rejected by admin — refunded');
+              setWdRejectModal(null);
+            } finally {
+              setWdRejectBusy(false);
+            }
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="wd-rej-reason">Rejection Reason</Label>
+            <Textarea
+              id="wd-rej-reason"
+              required
+              minLength={3}
+              maxLength={240}
+              rows={3}
+              value={wdRejectReason}
+              onChange={(e) => setWdRejectReason(e.target.value)}
+              placeholder="Explain why this withdrawal is rejected (shown to user)..."
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={wdRejectBusy} onClick={() => setWdRejectModal(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" disabled={wdRejectBusy}>
+              {wdRejectBusy ? 'Refunding...' : 'Reject & Refund Amount'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Admin Withdrawal Receipt Viewer */}
+      <Dialog
+        open={Boolean(wdReceiptModal)}
+        onClose={() => setWdReceiptModal(null)}
+        title="Withdrawal Payment Receipt"
+      >
+        {wdReceiptModal && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-light-outline-variant/60 bg-light-surface-container dark:bg-dark-surface-container p-3 flex items-center justify-center min-h-[200px]">
+              {wdReceiptModal.loading ? (
+                <p className="text-sm text-light-on-surface-variant">Loading receipt...</p>
+              ) : wdReceiptModal.receipt ? (
+                <img
+                  src={wdReceiptModal.receipt.dataUrl}
+                  alt="Withdrawal payout receipt"
+                  className="max-h-[60vh] w-auto max-w-full rounded-lg object-contain"
+                />
+              ) : (
+                <p className="text-sm text-light-on-surface-variant">{wdReceiptModal.error}</p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              {wdReceiptModal.receipt && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = wdReceiptModal.receipt!.dataUrl;
+                    a.download = `${sanitizeFilename(wdReceiptModal.wd.id, 'receipt')}.jpg`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Download
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setWdReceiptModal(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Admin Transaction Details Modal */}
+      <Dialog
+        open={Boolean(txDetailModal)}
+        onClose={() => setTxDetailModal(null)}
+        title="Transaction Details"
+        description={txDetailModal?.title}
+      >
+        {txDetailModal && (
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Transaction ID</span><span className="font-mono text-xs break-all">{txDetailModal.id}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">User ID</span><span className="font-mono text-xs break-all">{txDetailModal.userId}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Type</span><span className="capitalize">{txDetailModal.type.replace(/_/g, ' ')}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Reference</span><span className="font-mono text-xs break-all">{txDetailModal.reference}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Amount</span><span className="font-mono font-semibold">{formatPKR(txDetailModal.amount)}</span></div>
+            {typeof txDetailModal.previousBalance === 'number' && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Previous Balance</span><span className="font-mono">{formatPKR(txDetailModal.previousBalance)}</span></div>}
+            {typeof txDetailModal.updatedBalance === 'number' && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Updated Balance</span><span className="font-mono">{formatPKR(txDetailModal.updatedBalance)}</span></div>}
+            {txDetailModal.paymentMethod && <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Payment Method</span><span>{txDetailModal.paymentMethod}</span></div>}
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Status</span><StatusText status={txDetailModal.status} /></div>
+            <div className="flex justify-between gap-2"><span className="text-light-on-surface-variant">Date &amp; Time (PKT)</span><span>{formatKarachiDate(txDetailModal.createdAt)}</span></div>
+            {txDetailModal.note && <div className="pt-2 border-t border-light-outline-variant/60"><p className="text-xs text-light-on-surface-variant">Description</p><p>{txDetailModal.note}</p></div>}
+            {txDetailModal.rejectionReason && (
+              <div className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-xs text-light-error dark:text-red-200">
+                <strong>Rejection Reason:</strong> {txDetailModal.rejectionReason}
+              </div>
+            )}
           </div>
         )}
       </Dialog>

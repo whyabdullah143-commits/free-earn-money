@@ -65,6 +65,9 @@ export const GlobalTouchEffects: React.FC = () => {
     if (!overlay || typeof window === 'undefined') return;
 
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const getMode = () => document.documentElement.dataset.animationMode || 'balanced';
+    const isReduced = () => reducedMotionQuery.matches || getMode() === 'reduced';
+    const isFullMode = () => !reducedMotionQuery.matches && getMode() === 'full';
     const pointers = new Map<number, ActivePointer>();
     const pendingTimers = new Set<number>();
     const releaseTimers = new WeakMap<HTMLElement, number>();
@@ -83,7 +86,7 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const spawnGlobalRipple = (x: number, y: number) => {
-      if (reducedMotionQuery.matches) return;
+      if (isReduced()) return;
       // Cap simultaneous ambient waves to preserve 60 FPS under extreme multi-tap
       while (overlay.childElementCount >= MAX_ACTIVE_GLOBAL_RIPPLES) {
         overlay.firstElementChild?.remove();
@@ -107,7 +110,7 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const spawnLocalRipple = (host: HTMLElement, clientX: number, clientY: number) => {
-      if (reducedMotionQuery.matches || !host.isConnected) return;
+      if (isReduced() || !host.isConnected) return;
 
       const rect = host.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
@@ -167,7 +170,7 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const applyPressDown = (host: HTMLElement) => {
-      if (reducedMotionQuery.matches || !host.isConnected) return;
+      if (isReduced() || !host.isConnected) return;
       const prevTimer = releaseTimers.get(host);
       if (prevTimer) {
         clearTrackedTimer(prevTimer);
@@ -196,7 +199,7 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const confirmPointerEffect = (entry: ActivePointer) => {
-      if (entry.confirmed || entry.canceled || reducedMotionQuery.matches) return;
+      if (entry.confirmed || entry.canceled || isReduced()) return;
       entry.confirmed = true;
       if (entry.targetEl) {
         // Single-ripple rule: interactive targets get clipped internal wave + sheen (no duplicate global wave)
@@ -232,7 +235,18 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const onPointerMoveHover = (e: PointerEvent) => {
-      if (reducedMotionQuery.matches || e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse') return;
+      if (!isFullMode()) {
+        if (activeTiltEl) {
+          resetTilt(activeTiltEl);
+          activeTiltEl = null;
+        }
+        if (activeMagEl) {
+          resetMagnetic(activeMagEl);
+          activeMagEl = null;
+        }
+        return;
+      }
       const target = e.target instanceof Element ? e.target : null;
 
       // 3D tilt + specular light glare
@@ -283,7 +297,7 @@ export const GlobalTouchEffects: React.FC = () => {
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (reducedMotionQuery.matches) return;
+      if (isReduced()) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       const target = e.target instanceof Element ? e.target : null;

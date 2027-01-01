@@ -59,7 +59,7 @@ export function formatKarachiDay(value?: string | Date | { toDate?: () => Date }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-function toEpochMs(value?: unknown): number {
+export function toEpochMs(value?: unknown): number {
   if (!value) return 0;
   if (typeof value === 'object' && value !== null && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
     const d = (value as { toDate: () => Date }).toDate();
@@ -71,6 +71,29 @@ function toEpochMs(value?: unknown): number {
     return Number.isNaN(d.getTime()) ? 0 : d.getTime();
   }
   return 0;
+}
+
+export function formatKarachiTime(value?: string | Date | { toDate?: () => Date } | null): string {
+  const ms = toEpochMs(value);
+  if (!ms) return '—';
+  return new Intl.DateTimeFormat('en-PK', {
+    timeZone: 'Asia/Karachi',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).format(new Date(ms));
+}
+
+export function formatKarachiDayKey(value?: string | Date | { toDate?: () => Date } | null): string {
+  const ms = toEpochMs(value);
+  if (!ms) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(ms));
 }
 
 export function getNextClaimTimestamp(plan: {
@@ -97,6 +120,14 @@ export function formatCountdown(remainingMs: number): string {
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;
   return [hrs, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+export function formatCountdownVerbose(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${String(hrs).padStart(2, '0')}h : ${String(mins).padStart(2, '0')}m : ${String(secs).padStart(2, '0')}s`;
 }
 
 export function maskAccountNumber(accountNumber: string): string {

@@ -5,18 +5,23 @@ export type AppRoute = UserRoute | AdminRoute;
 export const ROUTE_TO_PATH: Record<AppRoute, string> = {
   dashboard: '/',
   plans: '/plans',
+  earnings: '/earnings',
   deposit: '/deposit',
   withdrawal: '/withdrawal',
   wallet: '/wallet',
   transactions: '/transactions',
   refer: '/refer',
   profile: '/profile',
+  verification: '/profile/verification',
   help: '/help',
   notifications: '/notifications',
   terms: '/terms',
   privacy: '/privacy',
   'admin-dashboard': '/admin',
   'admin-users': '/admin/users',
+  'admin-user-detail': '/admin/users',
+  'admin-verification': '/admin/verification',
+  'admin-security': '/admin/security',
   'admin-deposits': '/admin/deposits',
   'admin-withdrawals': '/admin/withdrawals',
   'admin-plans': '/admin/plans',
@@ -36,6 +41,8 @@ const PATH_TO_ROUTE_ALIASES: Record<string, AppRoute> = {
   '/dashboard': 'dashboard',
   '/plans': 'plans',
   '/plan': 'plans',
+  '/earnings': 'earnings',
+  '/earning': 'earnings',
   '/deposit': 'deposit',
   '/deposits': 'deposit',
   '/withdrawal': 'withdrawal',
@@ -49,6 +56,9 @@ const PATH_TO_ROUTE_ALIASES: Record<string, AppRoute> = {
   '/referrals': 'refer',
   '/profile': 'profile',
   '/settings': 'profile',
+  '/profile/verification': 'verification',
+  '/verification': 'verification',
+  '/kyc': 'verification',
   '/help': 'help',
   '/support': 'help',
   '/notifications': 'notifications',
@@ -57,6 +67,11 @@ const PATH_TO_ROUTE_ALIASES: Record<string, AppRoute> = {
   '/admin': 'admin-dashboard',
   '/admin/dashboard': 'admin-dashboard',
   '/admin/users': 'admin-users',
+  '/admin/verification': 'admin-verification',
+  '/admin/verifications': 'admin-verification',
+  '/admin/kyc': 'admin-verification',
+  '/admin/security': 'admin-security',
+  '/admin/activity': 'admin-security',
   '/admin/deposits': 'admin-deposits',
   '/admin/withdrawals': 'admin-withdrawals',
   '/admin/plans': 'admin-plans',
@@ -73,13 +88,23 @@ const PATH_TO_ROUTE_ALIASES: Record<string, AppRoute> = {
 };
 
 export function normalizePathname(pathname: string): string {
-  const clean = (pathname || '/').trim().toLowerCase().replace(/\/+$/, '');
+  const clean = (pathname || '/').trim().replace(/\/+$/, '');
   return clean || '/';
 }
 
 export function isAdminPath(pathname: string): boolean {
-  const clean = normalizePathname(pathname);
+  const clean = normalizePathname(pathname).toLowerCase();
   return clean === '/admin' || clean.startsWith('/admin/');
+}
+
+export function parseAdminUserDetailId(pathname: string): string | null {
+  const clean = normalizePathname(pathname);
+  const match = clean.match(/^\/admin\/users\/([a-zA-Z0-9_-]{1,128})$/i);
+  return match ? match[1] : null;
+}
+
+export function adminUserDetailPath(userId: string): string {
+  return `/admin/users/${encodeURIComponent(userId)}`;
 }
 
 export function routeToPath(route: AppRoute): string {
@@ -88,5 +113,6 @@ export function routeToPath(route: AppRoute): string {
 
 export function pathToRoute(pathname: string): AppRoute | null {
   const clean = normalizePathname(pathname);
-  return PATH_TO_ROUTE_ALIASES[clean] || null;
+  if (parseAdminUserDetailId(clean)) return 'admin-user-detail';
+  return PATH_TO_ROUTE_ALIASES[clean.toLowerCase()] || null;
 }
